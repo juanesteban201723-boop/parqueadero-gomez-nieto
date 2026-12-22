@@ -857,13 +857,26 @@ function renderAllDebounced(){
   __renderAllPendiente = setTimeout(renderAll, 150);
 }
 
-vehiculosCol.onSnapshot(snap=>{ db.vehiculos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>{ console.error(err); toast("⚠ Sin conexión con la base de datos en la nube."); });
-usuariosCol.onSnapshot(snap=>{ db.usuarios = snap.docs.map(d=>({id:d.id, ...d.data()})); renderAllDebounced(); actualizarCampoOperadorGrua(); }, err=>console.error(err));
-gruasCol.onSnapshot(snap=>{ db.gruas = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err));
-gastosCol.onSnapshot(snap=>{ db.gastos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err));
-gastosFijosCol.onSnapshot(snap=>{ db.gastosFijos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err));
-configCol.doc("tarifas").onSnapshot(doc=>{ db.tarifas = (doc.exists && doc.data().lista && doc.data().lista.length) ? doc.data().lista : TARIFAS_DEFAULT; renderAllDebounced(); }, err=>console.error(err));
-configCol.doc("contadores").onSnapshot(doc=>{ if(doc.exists){ db.consecutivoInventario = doc.data().consecutivoInventario||1; db.consecutivoSalida = doc.data().consecutivoSalida||1; } }, err=>console.error(err));
+// Los datos se piden SOLO después de iniciar sesión. Si se piden antes, Firebase los niega,
+// la conexión queda cancelada y la app se ve en cero hasta volver a cargar la página.
+let escuchasActivas = [];
+function iniciarEscuchas(){
+  if(escuchasActivas.length) return;
+  escuchasActivas = [
+    vehiculosCol.onSnapshot(snap=>{ db.vehiculos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>{ console.error(err); toast("⚠ Sin conexión con la base de datos en la nube."); }),
+    usuariosCol.onSnapshot(snap=>{ db.usuarios = snap.docs.map(d=>({id:d.id, ...d.data()})); renderAllDebounced(); actualizarCampoOperadorGrua(); }, err=>console.error(err)),
+    gruasCol.onSnapshot(snap=>{ db.gruas = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err)),
+    gastosCol.onSnapshot(snap=>{ db.gastos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err)),
+    gastosFijosCol.onSnapshot(snap=>{ db.gastosFijos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err)),
+    configCol.doc("tarifas").onSnapshot(doc=>{ db.tarifas = (doc.exists && doc.data().lista && doc.data().lista.length) ? doc.data().lista : TARIFAS_DEFAULT; renderAllDebounced(); }, err=>console.error(err)),
+    configCol.doc("contadores").onSnapshot(doc=>{ if(doc.exists){ db.consecutivoInventario = doc.data().consecutivoInventario||1; db.consecutivoSalida = doc.data().consecutivoSalida||1; } }, err=>console.error(err)),
+  ];
+}
+function detenerEscuchas(){
+  escuchasActivas.forEach(cerrar=>cerrar());
+  escuchasActivas = [];
+  db.vehiculos = []; db.usuarios = []; db.gruas = []; db.gastos = []; db.gastosFijos = [];
+}
 
 // Carga inicial (los 812 vehículos importados del Excel) — se siembra UNA sola vez, cuando se registra el primer administrador
 let CARGA_INICIAL = null; // está en carga_inicial.js y solo se descarga cuando se necesita
@@ -989,6 +1002,7 @@ function actualizarUISesion(){
   aplicarPermisosRol();
 }
 document.getElementById("btn-cambiar-usuario").addEventListener("click", async ()=>{
+  detenerEscuchas();
   await auth.signOut();
   sesion = null;
   actualizarUISesion();
@@ -1000,6 +1014,7 @@ async function procesarUsuarioAutenticado(user){
   const perfil = await cargarPerfilUsuario(user.uid);
   if(perfil && perfil.estado === "activo"){
     sesion = {id:user.uid, usuario:perfil.usuario, nombre:perfil.nombre, rol:perfil.rol, empresaId:perfil.empresaId||null};
+    iniciarEscuchas();
     document.getElementById("modal-login").classList.remove("active");
     actualizarUISesion();
     poblarOperadores(selGOperador,true);
@@ -1007,6 +1022,7 @@ async function procesarUsuarioAutenticado(user){
     renderAll();
   } else {
     sesion = null;
+    detenerEscuchas();
     await auth.signOut();
     document.getElementById("modal-login").classList.add("active");
     actualizarUISesion();
@@ -1019,6 +1035,7 @@ auth.onAuthStateChanged(async (user)=>{
     await procesarUsuarioAutenticado(user);
   } else {
     sesion = null;
+    detenerEscuchas();
     document.getElementById("modal-login").classList.add("active");
     actualizarUISesion();
   }
