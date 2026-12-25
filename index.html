@@ -174,7 +174,7 @@
           </select>
           <div id="g-operador-select-wrap">
             <label>Operador de grúa (quién lo recibe)</label>
-            <select id="g-operador" required></select>
+            <select id="g-operador"></select>
           </div>
           <div id="g-operador-display" class="ticket-row" style="display:none; margin-bottom:14px;">
             <div class="ticket-info"><div class="t2">Operador de grúa (quien recibe)</div><div class="t1" id="g-operador-display-nombre"></div></div>
@@ -298,7 +298,7 @@
 
     <div class="card" style="margin-bottom:16px;">
       <h3 style="margin:0 0 6px 0;">Informe 2 — Para Secretaría (semanal, se entrega los viernes)</h3>
-      <p class="subtle" style="margin-top:0;">Cada semana son 7 días dentro del mes: Semana 1 (1-7), Semana 2 (8-14), Semana 3 (15-21), Semana 4 (22 al último día). Elige año, mes y semana.</p>
+      <p class="subtle" style="margin-top:0;">Cada semana va de sábado a viernes, igual que la de los operadores de grúa, y pertenece al mes en que cae el viernes. Elige año, mes y semana.</p>
       <div class="grid grid-3" style="margin-bottom:12px;">
         <div><label>Año</label><select id="sec-anio"></select></div>
         <div><label>Mes</label><select id="sec-mes"></select></div>
@@ -329,10 +329,6 @@
       <div id="ter-semana-wrap" style="display:none;">
         <label>¿Cuál semana del mes?</label>
         <select id="ter-semana">
-          <option value="1">Semana 1</option>
-          <option value="2">Semana 2</option>
-          <option value="3">Semana 3</option>
-          <option value="4">Semana 4</option>
         </select>
       </div>
       <label>¿De qué empresa quieres el reporte?</label>
@@ -378,7 +374,7 @@
           <h3 style="margin:0;">Cargar los 812 vehículos iniciales (del Excel) a la nube</h3>
           <button class="btn small" id="btn-reintentar-carga-inicial">Cargar ahora</button>
         </div>
-        <p class="subtle" style="margin:6px 0 0 0;">Solo hace algo si la base de datos en la nube todavía está vacía de vehículos — si ya se cargaron antes, este botón no hace nada (no duplica).</p>
+        <p class="subtle" style="margin:6px 0 0 0;">Carga solo los vehículos de la lista inicial que falten en la nube (no duplica). Antes de cargar te dice cuántos son.</p>
       </div>
       <div class="card" style="margin-bottom:20px; border-color:var(--azul);">
         <div class="flex-between">
@@ -455,6 +451,7 @@
               <option value="admin">Administrador general</option>
             </select>
           </div>
+          <div style="min-width:150px;" id="au-empresa-wrap"><label>Empresa</label><select id="au-empresa" style="margin-bottom:0;"></select></div>
           <button class="btn" type="submit">Crear</button>
         </form>
       </div>
@@ -565,7 +562,7 @@
             <button class="btn secondary small" id="bal-mes-next">Mes siguiente ▶</button>
           </div>
         </div>
-        <p class="subtle" style="margin-top:6px;">Ingresos = neto final que queda para el parqueadero (ya descontado lo de Secretaría, Pagos a terceros y grúa) por vehículos que salieron ese mes. Egresos = todo lo registrado en "Pagos y Gastos" ese mes, más los gastos fijos que aplican ese mes.</p>
+        <p class="subtle" style="margin-top:6px;">Ingresos = neto final que queda para el parqueadero (ya descontado lo de Secretaría, Pagos a terceros y grúa) por vehículos que salieron ese mes. Egresos = todo lo registrado en "Pagos y Gastos" ese mes, más los gastos fijos que aplican ese mes. Las liquidaciones a operadores de grúa no se restan, porque el valor de grúa no está sumado en los ingresos.</p>
       </div>
       <div class="grid grid-3" style="margin-bottom:20px;">
         <div class="kpi a-verde"><div class="num mono" id="bal-ingresos">$0</div><div class="lbl">Ingresos del mes</div></div>
@@ -732,6 +729,14 @@ function usuarioAEmail(usuario){
   return usuario.toLowerCase().trim().replace(/[^a-z0-9._-]/g,"") + "@" + DOMINIO_FALSO;
 }
 
+// Devuelve un mensaje si el nombre de usuario no sirve, o "" si está bien
+function validarUsuario(usuario){
+  const u = usuario.toLowerCase().trim();
+  if(u.includes("@") || u.endsWith(".com") || u.endsWith(".co")) return "En \"Usuario\" no pongas tu correo — escribe solo un nombre corto, ej: julian, alejandra.grua";
+  if(!/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(u)) return "El usuario solo puede llevar letras sin tilde ni ñ, números, punto, guion o guion bajo, y sin espacios.";
+  return "";
+}
+
 /* ---------- Colecciones (una escritura = un documento, nunca el estado completo) ---------- */
 const vehiculosCol = dbFire.collection("vehiculos");
 const usuariosCol = dbFire.collection("usuarios");
@@ -812,9 +817,9 @@ async function guardarVehiculo(v){
     }
     return true;
   }catch(e){ console.error(e); toast("⚠ No se pudo guardar en la nube. Revisa tu internet e inténtalo de nuevo."); return false; } }
-async function borrarVehiculoDoc(id){ try{ await vehiculosCol.doc(id).delete(); }catch(e){ console.error(e); } }
+async function borrarVehiculoDoc(id){ try{ await vehiculosCol.doc(id).delete(); return true; }catch(e){ console.error(e); toast("⚠ No se pudo eliminar en la nube. Inténtalo de nuevo."); return false; } }
 async function guardarUsuario(u){ try{ await usuariosCol.doc(u.id).set(u); }catch(e){ console.error(e); toast("⚠ No se pudo guardar en la nube."); } }
-async function borrarUsuarioDoc(id){ try{ await usuariosCol.doc(id).delete(); }catch(e){ console.error(e); } }
+async function borrarUsuarioDoc(id){ try{ await usuariosCol.doc(id).delete(); return true; }catch(e){ console.error(e); toast("⚠ No se pudo eliminar en la nube. Inténtalo de nuevo."); return false; } }
 async function guardarGrua(g){ try{ await gruasCol.doc(g.id).set(g); }catch(e){ console.error(e); toast("⚠ No se pudo guardar en la nube."); } }
 // Consecutivos a prueba de varias personas usando la app al mismo tiempo:
 // se reserva el número dentro de una transacción de Firestore, así dos celulares
@@ -836,25 +841,31 @@ async function siguienteNumero(campo){
     throw e;
   }
 }
-async function borrarGruaDoc(id){ try{ await gruasCol.doc(id).delete(); }catch(e){ console.error(e); } }
-async function guardarGasto(g){ try{ await gastosCol.doc(g.id).set(g); }catch(e){ console.error(e); toast("⚠ No se pudo guardar en la nube."); } }
-async function borrarGastoDoc(id){ try{ await gastosCol.doc(id).delete(); }catch(e){ console.error(e); } }
+async function borrarGruaDoc(id){ try{ await gruasCol.doc(id).delete(); return true; }catch(e){ console.error(e); toast("⚠ No se pudo eliminar en la nube. Inténtalo de nuevo."); return false; } }
+async function guardarGasto(g){
+  try{ await conTiempo(gastosCol.doc(g.id).set(g), 15000); return true; }
+  catch(e){
+    if(e && e.message==="tiempo"){ toast("📶 Sin señal: el gasto quedó en este equipo y se sube solo cuando vuelva el internet."); return true; }
+    console.error(e); toast("⚠ No se pudo guardar el gasto en la nube."); return false;
+  }
+}
+async function borrarGastoDoc(id){ try{ await gastosCol.doc(id).delete(); return true; }catch(e){ console.error(e); toast("⚠ No se pudo eliminar en la nube. Inténtalo de nuevo."); return false; } }
 async function guardarGastoFijo(g){ try{ await gastosFijosCol.doc(g.id).set(g); return true; }catch(e){ console.error(e); toast("⚠ No se pudo guardar en la nube."); return false; } }
-async function borrarGastoFijoDoc(id){ try{ await gastosFijosCol.doc(id).delete(); }catch(e){ console.error(e); } }
-async function guardarTarifas(){ try{ await configCol.doc("tarifas").set({lista: db.tarifas}); }catch(e){ console.error(e); toast("⚠ No se pudo guardar en la nube."); } }
+async function borrarGastoFijoDoc(id){ try{ await gastosFijosCol.doc(id).delete(); return true; }catch(e){ console.error(e); toast("⚠ No se pudo eliminar en la nube. Inténtalo de nuevo."); return false; } }
 async function guardarContadores(){ try{ await configCol.doc("contadores").set({consecutivoInventario: db.consecutivoInventario, consecutivoSalida: db.consecutivoSalida}); }catch(e){ console.error(e); } }
 // Compatibilidad con el resto del código (versiones previas llamaban saveDB() tras cada cambio).
 // El guardado real ahora ocurre en cada función guardarXxx() específica, señalada en cada punto del código.
 function saveDB(){}
 
-let db = { tarifas: TARIFAS_DEFAULT, vehiculos: [], usuarios: [], gruas: [], gastos: [], gastosFijos: [], consecutivoInventario: 1, consecutivoSalida: 1 };
+const copiaTarifas = lista => lista.map(t=>({...t}));
+let db = { tarifas: copiaTarifas(TARIFAS_DEFAULT), vehiculos: [], usuarios: [], gruas: [], gastos: [], gastosFijos: [], consecutivoInventario: 1, consecutivoSalida: 1 };
 
 // Si varias personas escriben casi al mismo tiempo, agrupamos esas actualizaciones
 // en una sola repintada en vez de una por cada cambio (evita que la app se sienta lenta).
 let __renderAllPendiente = null;
 function renderAllDebounced(){
   clearTimeout(__renderAllPendiente);
-  __renderAllPendiente = setTimeout(renderAll, 150);
+  __renderAllPendiente = setTimeout(()=>renderAll(true), 150);
 }
 
 // Los datos se piden SOLO después de iniciar sesión. Si se piden antes, Firebase los niega,
@@ -864,11 +875,11 @@ function iniciarEscuchas(){
   if(escuchasActivas.length) return;
   escuchasActivas = [
     vehiculosCol.onSnapshot(snap=>{ db.vehiculos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>{ console.error(err); toast("⚠ Sin conexión con la base de datos en la nube."); }),
-    usuariosCol.onSnapshot(snap=>{ db.usuarios = snap.docs.map(d=>({id:d.id, ...d.data()})); renderAllDebounced(); actualizarCampoOperadorGrua(); }, err=>console.error(err)),
-    gruasCol.onSnapshot(snap=>{ db.gruas = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err)),
+    usuariosCol.onSnapshot(snap=>{ db.usuarios = snap.docs.map(d=>({...d.data(), id:d.id})); renderAllDebounced(); actualizarCampoOperadorGrua(); }, err=>console.error(err)),
+    gruasCol.onSnapshot(snap=>{ db.gruas = snap.docs.map(d=>d.data()); renderAllDebounced(); actualizarCampoOperadorGrua(); }, err=>console.error(err)),
     gastosCol.onSnapshot(snap=>{ db.gastos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err)),
     gastosFijosCol.onSnapshot(snap=>{ db.gastosFijos = snap.docs.map(d=>d.data()); renderAllDebounced(); }, err=>console.error(err)),
-    configCol.doc("tarifas").onSnapshot(doc=>{ db.tarifas = (doc.exists && doc.data().lista && doc.data().lista.length) ? doc.data().lista : TARIFAS_DEFAULT; renderAllDebounced(); }, err=>console.error(err)),
+    configCol.doc("tarifas").onSnapshot(doc=>{ db.tarifas = (doc.exists && doc.data().lista && doc.data().lista.length) ? doc.data().lista : copiaTarifas(TARIFAS_DEFAULT); renderAllDebounced(); }, err=>console.error(err)),
     configCol.doc("contadores").onSnapshot(doc=>{ if(doc.exists){ db.consecutivoInventario = doc.data().consecutivoInventario||1; db.consecutivoSalida = doc.data().consecutivoSalida||1; } }, err=>console.error(err)),
   ];
 }
@@ -895,6 +906,7 @@ async function sembrarCargaInicial(mostrarAvisoSiYaExiste){
       if(mostrarAvisoSiYaExiste) toast(`Ya están los ${CARGA_INICIAL.vehiculos.length} vehículos iniciales cargados en la nube — no falta nada.`);
       return;
     }
+    if(mostrarAvisoSiYaExiste && !confirm(`Se van a cargar ${datos.length} vehículo(s) de la lista inicial que no están en la nube. Si alguno lo eliminaste a propósito, volverá a aparecer. ¿Continuar?`)) return;
     let hechos = 0;
     for(let i=0;i<datos.length;i+=400){
       const lote = datos.slice(i, i+400);
@@ -903,7 +915,9 @@ async function sembrarCargaInicial(mostrarAvisoSiYaExiste){
       await batch.commit();
       hechos += lote.length;
     }
-    await configCol.doc("tarifas").set({lista: TARIFAS_DEFAULT});
+    // Las tarifas solo se siembran si no existen: nunca se pisan las que ya editó el administrador
+    const tarifasDoc = await configCol.doc("tarifas").get();
+    if(!tarifasDoc.exists) await configCol.doc("tarifas").set({lista: TARIFAS_DEFAULT});
     const contadoresDoc = await configCol.doc("contadores").get();
     if(!contadoresDoc.exists){
       await configCol.doc("contadores").set({consecutivoInventario: CARGA_INICIAL.consecutivoInventario, consecutivoSalida: 1});
@@ -919,7 +933,7 @@ async function sembrarCargaInicial(mostrarAvisoSiYaExiste){
 let sesion = null;
 async function cargarPerfilUsuario(uidUsuario){
   const doc = await usuariosCol.doc(uidUsuario).get();
-  return doc.exists ? {id:uidUsuario, ...doc.data()} : null;
+  return doc.exists ? {...doc.data(), id:uidUsuario} : null;
 }
 
 function mostrarLoginMsg(texto, color){
@@ -950,7 +964,10 @@ document.getElementById("login-btn-entrar").addEventListener("click", async ()=>
     if(perfil.estado !== "activo"){ mostrarLoginMsg("Tu cuenta está pendiente de aprobación del administrador.", "var(--amarillo)"); await auth.signOut(); return; }
     document.getElementById("login-usuario").value = ""; document.getElementById("login-password").value = "";
   }catch(e){
-    mostrarLoginMsg("Usuario o contraseña incorrectos.", "var(--rojo)");
+    const cod = (e && e.code) || "";
+    if(cod === "auth/too-many-requests") mostrarLoginMsg("Demasiados intentos. Espera unos minutos y vuelve a intentar.", "var(--rojo)");
+    else if(/^auth\/(invalid|wrong|user-not-found|missing)/.test(cod)) mostrarLoginMsg("Usuario o contraseña incorrectos.", "var(--rojo)");
+    else mostrarLoginMsg("No se pudo entrar. Revisa tu internet e inténtalo de nuevo.", "var(--rojo)");
   }
 });
 
@@ -962,19 +979,20 @@ document.getElementById("btn-crear-cuenta").addEventListener("click", async ()=>
   const cedula = document.getElementById("reg-cedula").value.trim();
   const placaGrua = normalizarPlaca(document.getElementById("reg-placa-grua").value);
   if(!nombre || !usuario || !password){ mostrarLoginMsg("Completa todos los campos.", "var(--rojo)"); return; }
-  if(usuario.includes("@") || usuario.toLowerCase().includes(".com") || usuario.toLowerCase().includes(".co")){
-    mostrarLoginMsg("En \"Usuario\" no pongas tu correo — escribe solo un nombre corto, ej: julian, alejandra.grua", "var(--rojo)");
-    return;
-  }
+  const errorUsuario = validarUsuario(usuario);
+  if(errorUsuario){ mostrarLoginMsg(errorUsuario, "var(--rojo)"); return; }
   if(password.length < 6){ mostrarLoginMsg("La contraseña debe tener al menos 6 caracteres.", "var(--rojo)"); return; }
   registroEnCurso = true;
+  let cuentaNueva = null, perfilGuardado = false;
   try{
     const cred = await auth.createUserWithEmailAndPassword(usuarioAEmail(usuario), password);
+    cuentaNueva = cred.user;
     const uidNuevo = cred.user.uid;
-    const existentes = await usuariosCol.limit(1).get();
+    const existentes = await usuariosCol.limit(1).get({source:"server"});
     const esPrimero = existentes.empty;
     const perfil = { id: uidNuevo, usuario, nombre, cedula: cedula||null, placaGrua: placaGrua||null, empresaId: null, rol: esPrimero ? "admin" : null, estado: esPrimero ? "activo" : "pendiente" };
     await usuariosCol.doc(uidNuevo).set(perfil);
+    perfilGuardado = true;
     document.getElementById("reg-nombre").value=""; document.getElementById("reg-usuario").value=""; document.getElementById("reg-password").value=""; document.getElementById("reg-cedula").value=""; document.getElementById("reg-placa-grua").value="";
     if(esPrimero){
       toast("Cuenta creada como Administrador general (primer usuario del sistema)");
@@ -989,6 +1007,8 @@ document.getElementById("btn-crear-cuenta").addEventListener("click", async ()=>
       mostrarLoginMsg("Cuenta creada. Espera a que el administrador la apruebe y te asigne un rol.", "var(--verde)");
     }
   }catch(e){
+    // Si la cuenta se creó pero el perfil no, se borra para que la persona pueda reintentar con el mismo usuario
+    if(cuentaNueva && !perfilGuardado){ try{ await cuentaNueva.delete(); }catch(err){ console.error(err); } }
     registroEnCurso = false;
     if(e.code === "auth/email-already-in-use") mostrarLoginMsg("Ese usuario ya existe, elige otro.", "var(--rojo)");
     else if(e.code === "auth/weak-password") mostrarLoginMsg("La contraseña es muy débil (mínimo 6 caracteres).", "var(--rojo)");
@@ -998,20 +1018,20 @@ document.getElementById("btn-crear-cuenta").addEventListener("click", async ()=>
 
 function actualizarUISesion(){
   const el = document.getElementById("sesion-label");
-  el.innerHTML = sesion ? `${sesion.nombre}<br><span style="font-size:10.5px;">${rolLabel(sesion.rol)}</span>` : "";
+  el.innerHTML = sesion ? `${esc(sesion.nombre)}<br><span style="font-size:10.5px;">${rolLabel(sesion.rol)}</span>` : "";
   aplicarPermisosRol();
 }
 document.getElementById("btn-cambiar-usuario").addEventListener("click", async ()=>{
   detenerEscuchas();
   await auth.signOut();
-  sesion = null;
-  actualizarUISesion();
-  document.getElementById("modal-login").classList.add("active");
-  irAFormularioLogin();
+  // Recargar limpia búsquedas, fotos y valores del usuario anterior, para que no los vea el siguiente
+  location.reload();
 });
 
 async function procesarUsuarioAutenticado(user){
-  const perfil = await cargarPerfilUsuario(user.uid);
+  let perfil;
+  try{ perfil = await cargarPerfilUsuario(user.uid); }
+  catch(e){ console.error(e); mostrarLoginMsg("No se pudo cargar tu cuenta. Revisa tu internet y vuelve a abrir la página.", "var(--rojo)"); return; }
   if(perfil && perfil.estado === "activo"){
     sesion = {id:user.uid, usuario:perfil.usuario, nombre:perfil.nombre, rol:perfil.rol, empresaId:perfil.empresaId||null};
     iniciarEscuchas();
@@ -1046,7 +1066,24 @@ auth.onAuthStateChanged(async (user)=>{
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function normalizarPlaca(p){ return (p||"").toString().trim().toUpperCase().replace(/[\s.\-]+/g,""); }
 const fmt = n => "$" + Math.round(n).toLocaleString("es-CO");
-function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2600); }
+let __toastTimer = null;
+function toast(msg){
+  const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(__toastTimer); // un aviso nuevo no se borra con el reloj del anterior
+  __toastTimer = setTimeout(()=>t.classList.remove("show"), Math.min(12000, Math.max(2600, msg.length*65)));
+}
+// Todo texto escrito por personas pasa por aquí antes de ir a la pantalla (evita que alguien meta código en un nombre o placa)
+function esc(x){ return String(x ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+// Fecha local AAAA-MM-DD. toISOString() da la fecha de Londres: después de las 7 p. m. ya sería mañana.
+function fechaLocalYMD(d=new Date()){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+// Registros de una placa: primero el que está activo, luego del ingreso más reciente al más viejo
+function vehiculosDePlaca(placa){
+  const p = normalizarPlaca(placa);
+  if(!p) return [];
+  return db.vehiculos.filter(v=>normalizarPlaca(v.placa)===p)
+    .sort((a,b)=> ((a.estado==="salido")-(b.estado==="salido")) || (new Date(b.patioFecha||b.gruaFecha) - new Date(a.patioFecha||a.gruaFecha)));
+}
+function vehiculoActivo(placa){ return vehiculosDePlaca(placa).find(v=>v.estado!=="salido"); }
 function tarifaDe(id){ return db.tarifas.find(t=>t.id===id); }
 const EMPRESAS_OPERADORAS = [
   {id:"gomeznieto1", nombre:"Gómez Nieto"},
@@ -1063,7 +1100,7 @@ function nombreConductor(v){
 }
 function gruaUnidadDe(id){ return db.gruas.find(g=>g.id===id); }
 function hoyStr(){ return new Date().toDateString(); }
-function fechaCorta(iso){ if(!iso) return "—"; const d=new Date(iso); return d.toLocaleDateString("es-CO",{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}); }
+function fechaCorta(iso){ if(!iso) return "—"; const d=new Date(iso); return d.toLocaleDateString("es-CO",{day:"2-digit",month:"2-digit",year:"2-digit"})+" "+d.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"}); }
 function motivoLabel(m){ return m==="accidente" ? "Accidente" : "Comparendo"; }
 function estadoLabel(e){ return e==="transito"?"En camino":(e==="patio"?"En patio":"Entregado"); }
 const AUTORIZA_LABELS = {juzgado:"Juzgado", fiscalia:"Fiscalía", inspector:"Inspector de Tránsito", desistimiento:"Desistimiento del propietario"};
@@ -1078,8 +1115,12 @@ function diasCobrados(desdeIso, hastaIso){
 function calcularCostos(v){
   const t = tarifaDe(v.tipoId);
   const dias = v.estado==="transito" ? 0 : diasCobrados(v.patioFecha, v.salidaFecha);
-  let valorParqueo = t ? t.parqueo*dias : 0;
-  let valorGrua = (v.operadorId && t) ? t.grua : 0;
+  // Un vehículo que ya salió conserva la tarifa con la que se cobró, aunque después cambien las tarifas
+  const congelada = v.estado==="salido" && v.tarifaParqueo != null;
+  const tarifaParqueo = congelada ? v.tarifaParqueo : (t ? t.parqueo : 0);
+  const tarifaGrua = congelada ? (v.tarifaGrua||0) : (t ? t.grua : 0);
+  let valorParqueo = tarifaParqueo*dias;
+  let valorGrua = v.operadorId ? tarifaGrua : 0;
   const descPctParqueo = Number(v.descPctParqueo) || 0;
   const descPctGrua = Number(v.descPctGrua) || 0;
   const valorParqueoSinDescuento = valorParqueo;
@@ -1091,7 +1132,7 @@ function calcularCostos(v){
   // Los descuentos a Secretaría y Pagos a terceros solo aplican para comparendo.
   // En accidente no se comparte nada: el 100% queda para el parqueadero/grúa.
   if(v.motivo === "accidente"){
-    return { dias, valorParqueo, valorGrua, valorParqueoSinDescuento, valorGruaSinDescuento, descPctParqueo, descPctGrua, total, secretaria:0, resto90: total, pagosTerceros:0, gruaNeta: valorGrua, parqueoNeto: valorParqueo };
+    return { dias, tarifaParqueo, valorParqueo, valorGrua, valorParqueoSinDescuento, valorGruaSinDescuento, descPctParqueo, descPctGrua, total, secretaria:0, resto90: total, pagosTerceros:0, gruaNeta: valorGrua, parqueoNeto: valorParqueo };
   }
 
   const secretaria = total * PCT_SECRETARIA;
@@ -1101,7 +1142,7 @@ function calcularCostos(v){
   const pagosTerceros = resto90 * PCT_TERCEROS;
   const gruaNeta = gruaResto90 * (1-PCT_TERCEROS);
   const parqueoNeto = parqueoResto90 * (1-PCT_TERCEROS);
-  return { dias, valorParqueo, valorGrua, valorParqueoSinDescuento, valorGruaSinDescuento, descPctParqueo, descPctGrua, total, secretaria, resto90, pagosTerceros, gruaNeta, parqueoNeto };
+  return { dias, tarifaParqueo, valorParqueo, valorGrua, valorParqueoSinDescuento, valorGruaSinDescuento, descPctParqueo, descPctGrua, total, secretaria, resto90, pagosTerceros, gruaNeta, parqueoNeto };
 }
 
 /* ---------- Reloj ---------- */
@@ -1117,7 +1158,7 @@ const TABS_POR_ROL = {
   transito:       ["salida-transito"],
 };
 function tabsPermitidas(){
-  if(!sesion) return Object.keys(TABS_POR_ROL.admin); // login modal bloquea igual, no importa cuáles se vean detrás
+  if(!sesion) return [];
   return TABS_POR_ROL[sesion.rol] || [];
 }
 function aplicarPermisosRol(){
@@ -1175,7 +1216,9 @@ function actualizarCampoOperadorGrua(){
   const gruasDelOperador = esGrua ? db.gruas.filter(g=>g.operadorId===sesion.id) : [];
   if(esGrua && gruasDelOperador.length){
     wrapUnidad.style.display = "block";
-    selUnidad.innerHTML = gruasDelOperador.map(g=>`<option value="${g.id}">${g.identificador}${g.conductor?" · "+g.conductor:""}</option>`).join("");
+    const elegida = selUnidad.value;
+    selUnidad.innerHTML = gruasDelOperador.map(g=>`<option value="${g.id}">${esc(g.identificador)}${g.conductor?" · "+esc(g.conductor):""}</option>`).join("");
+    if(gruasDelOperador.some(g=>g.id===elegida)) selUnidad.value = elegida;
   } else {
     wrapUnidad.style.display = "none";
   }
@@ -1221,9 +1264,9 @@ document.getElementById("form-grua").addEventListener("submit", async e=>{
   e.preventDefault();
   const placa = normalizarPlaca(document.getElementById("g-placa").value);
   if(!placa){ toast("Ingresa la placa"); return; }
-  if(db.vehiculos.some(v=>v.placa===placa && v.estado!=="salido")){ toast("Ya existe un vehículo activo con esa placa"); return; }
+  if(vehiculoActivo(placa)){ toast("Ya existe un vehículo activo con esa placa"); return; }
   if(sesion && sesion.rol==="grua" && !sesion.empresaId){ toast("Tu cuenta todavía no tiene una empresa asignada — pídele al administrador que te la asigne en Usuarios"); return; }
-  const operadorIdFinal = (sesion && sesion.rol==="grua") ? sesion.empresaId : selGOperador.value;
+  const operadorIdFinal = (sesion && sesion.rol==="grua") ? sesion.empresaId : (selGOperador.value || null);
   const conductorNombreFinal = (sesion && sesion.rol==="grua") ? sesion.nombre : null;
   const gruaUnidadIdFinal = (document.getElementById("g-unidad-wrap").style.display !== "none") ? document.getElementById("g-unidad").value : null;
   const btnSubmit = e.target.querySelector('button[type="submit"], .btn');
@@ -1254,7 +1297,7 @@ document.getElementById("form-grua").addEventListener("submit", async e=>{
     // No se guardó en la nube: no lo dejamos en la lista local para no simular un registro que no existe de verdad.
     return;
   }
-  db.vehiculos.push(veh);
+  if(!db.vehiculos.some(x=>x.id===veh.id)) db.vehiculos.push(veh);
   toast(`Vehículo ${placa} registrado con inventario N.° ${numeroInventario} — en camino al parqueadero`);
   document.getElementById("form-grua").reset();
   fotosGruaTemp = []; renderFotosPreview("g-fotos-preview", fotosGruaTemp, "quitarFotoGrua");
@@ -1270,7 +1313,7 @@ document.getElementById("p-btn-buscar").addEventListener("click", buscarParaPati
 document.getElementById("p-buscar-placa").addEventListener("keydown", e=>{ if(e.key==="Enter") buscarParaPatio(); });
 document.getElementById("p-btn-ingreso-directo").addEventListener("click", ()=>{
   const placa = normalizarPlaca(document.getElementById("p-buscar-placa").value);
-  if(placa && db.vehiculos.some(x=>x.placa===placa && x.estado!=="salido")){
+  if(vehiculoActivo(placa)){
     toast("Ya hay un vehículo activo con esa placa");
     return;
   }
@@ -1281,9 +1324,9 @@ function buscarParaPatio(){
   const placa = normalizarPlaca(document.getElementById("p-buscar-placa").value);
   if(!placa){ toast("Escribe una placa"); return; }
   const cont = document.getElementById("p-resultado");
-  const v = db.vehiculos.find(x=>x.placa===placa && x.estado==="transito");
+  const v = vehiculosDePlaca(placa).find(x=>x.estado==="transito");
   if(v){ mostrarFormularioPatio(v); return; }
-  if(db.vehiculos.some(x=>x.placa===placa && x.estado!=="salido")){
+  if(vehiculoActivo(placa)){
     cont.innerHTML = `<div class="empty subtle">Ya hay un vehículo activo con esa placa (no está "en camino"). Búscalo en Inventarios.</div>`;
     return;
   }
@@ -1296,9 +1339,9 @@ function mostrarFormularioIngresoDirecto(placa){
   cont.innerHTML = `
     <div class="card" style="border-color:var(--naranja); padding:16px;">
       <h3 style="margin:0 0 4px 0;">Ingreso directo al patio</h3>
-      <p class="subtle" style="margin-top:0;">No hay ningún vehículo "en camino" con la placa <b>${placa}</b>. Regístralo directamente si acaba de llegar sin pasar por el módulo de grúa.</p>
+      <p class="subtle" style="margin-top:0;">No hay ningún vehículo "en camino" con la placa <b>${esc(placa)}</b>. Regístralo directamente si acaba de llegar sin pasar por el módulo de grúa.</p>
       <label>Placa</label>
-      <input type="text" id="pd-placa" value="${placa}" style="text-transform:uppercase;">
+      <input type="text" id="pd-placa" value="${esc(placa)}" style="text-transform:uppercase;">
       <label>Tipo de vehículo</label>
       <select id="pd-tipo"></select>
       <label>Marca</label>
@@ -1352,7 +1395,7 @@ async function confirmarIngresoDirecto(){
   if(!sesion){ toast("Inicia sesión primero"); return; }
   const placa = normalizarPlaca(document.getElementById("pd-placa").value);
   if(!placa){ toast("Ingresa la placa"); return; }
-  if(db.vehiculos.some(v=>v.placa===placa && v.estado!=="salido")){ toast("Ya existe un vehículo activo con esa placa"); return; }
+  if(vehiculoActivo(placa)){ toast("Ya existe un vehículo activo con esa placa"); return; }
   const empresaSel = document.getElementById("pd-empresa").value;
   let traidoPorTxt = null;
   if(!empresaSel){
@@ -1383,7 +1426,7 @@ async function confirmarIngresoDirecto(){
     patioFecha: ahora,
     salidaFecha: null, ordenSalida: null, liquidado: false,
   };
-  if(!(await guardarVehiculo(veh))) return;
+  if(!(await guardarVehiculo(veh))){ btn.disabled = false; return; }
   if(!db.vehiculos.some(x=>x.id===veh.id)) db.vehiculos.push(veh);
   toast(`${veh.placa} registrado directamente en el patio — inicia el cobro diario`);
   document.getElementById("p-resultado").innerHTML = "";
@@ -1399,16 +1442,16 @@ function mostrarFormularioPatio(v){
   const cont = document.getElementById("p-resultado");
   cont.innerHTML = `
     <div class="ticket-row ${v.motivo}" style="margin-bottom:16px;">
-      <div class="ticket-plate">${v.placa}</div>
+      <div class="ticket-plate">${esc(v.placa)}</div>
       <div class="ticket-info">
         <div class="t1">${t?t.nombre:"—"} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span></div>
-        <div class="t2">Recibido en grúa por ${nombreConductor(v)} · ${fechaCorta(v.gruaFecha)}</div>
-        ${v.gruaDanos ? `<div class="t2">Daños reportados: ${v.gruaDanos}</div>` : ""}
+        <div class="t2">Recibido en grúa por ${esc(nombreConductor(v))} · ${fechaCorta(v.gruaFecha)}</div>
+        ${v.gruaDanos ? `<div class="t2">Daños reportados: ${esc(v.gruaDanos)}</div>` : ""}
         ${v.gruaFotos.length ? `<div class="fotos-preview" style="margin-top:6px;">${v.gruaFotos.map(f=>`<img src="${f}" class="foto-thumb" onclick="verFoto('${f}')">`).join("")}</div>` : ""}
       </div>
     </div>
     <div class="ticket-row" style="margin-bottom:14px; border-left-color:var(--verde);">
-      <div class="ticket-info"><div class="t2">Recibe en el parqueadero</div><div class="t1">${sesion ? sesion.nombre : "— Inicia sesión para continuar —"}</div></div>
+      <div class="ticket-info"><div class="t2">Recibe en el parqueadero</div><div class="t1">${sesion ? esc(sesion.nombre) : "— Inicia sesión para continuar —"}</div></div>
     </div>
     <label>Observaciones adicionales del vigilante</label>
     <input type="text" id="p-obs" placeholder="Estado al llegar al parqueadero...">
@@ -1424,7 +1467,7 @@ function mostrarFormularioPatio(v){
   });
   document.getElementById("p-btn-confirmar").addEventListener("click", confirmarPatio);
 }
-function quitarFotoPatio(i){ fotosPatioTemp.splice(i,1); renderFotosPreview("p-fotos-preview", fotosPatioTemp, "quitarFotoPatio"); }
+function quitarFotoPatio(i){ fotosPatioTemp.splice(i,1); renderFotosPreview(document.getElementById("pd-fotos-preview") ? "pd-fotos-preview" : "p-fotos-preview", fotosPatioTemp, "quitarFotoPatio"); }
 
 async function confirmarPatio(){
   const v = db.vehiculos.find(x=>x.id===patioVehId);
@@ -1432,18 +1475,18 @@ async function confirmarPatio(){
   if(!sesion){ toast("Inicia sesión primero"); return; }
   const btn = document.getElementById("p-btn-confirmar");
   if(btn){ btn.disabled = true; btn.textContent = "Guardando..."; }
-  v.patioVigilante = sesion.nombre;
-  v.patioObs = document.getElementById("p-obs").value.trim();
-  v.patioFotos = fotosPatioTemp.slice();
-  v.patioFecha = new Date().toISOString();
-  v.estado = "patio";
-  const ok = await guardarVehiculo(v);
+  // Se guarda sobre una copia: si falla, el vehículo sigue "En camino" y se puede reintentar
+  const nuevo = {...v,
+    patioVigilante: sesion.nombre,
+    patioObs: document.getElementById("p-obs").value.trim(),
+    patioFotos: fotosPatioTemp.slice(),
+    patioFecha: new Date().toISOString(),
+    estado: "patio",
+  };
+  const ok = await guardarVehiculo(nuevo);
   if(btn){ btn.disabled = false; btn.textContent = "Confirmar ingreso al parqueadero (inicia cobro)"; }
-  if(!ok){
-    // No se guardó: revertimos el estado local para que el vigilante lo intente de nuevo con los mismos datos.
-    v.estado = "grua";
-    return;
-  }
+  if(!ok) return;
+  db.vehiculos = db.vehiculos.map(x=>x.id===nuevo.id ? nuevo : x);
   toast(`${v.placa} ingresó al parqueadero — inicia el cobro diario`);
   document.getElementById("p-resultado").innerHTML = "";
   document.getElementById("p-buscar-placa").value = "";
@@ -1616,7 +1659,7 @@ async function generarInventarioPDF(vehId){
 
   doc.setFont("helvetica","normal"); doc.setFontSize(7); doc.setTextColor(150,153,156);
   const notaLegal = doc.splitTextToSize(
-    "De conformidad con la Ley 527 de 1999 y el Decreto 2364 de 2012 de la República de Colombia, la firma electrónica tiene la misma validez y efectos jurídicos que la firma manuscrita, siempre que el método usado permita identificar al firmante y indicar su aprobación del contenido. El registro de acceso con usuario y contraseña de cada persona en este sistema cumple dicha función.",
+    "De conformidad con la Ley 527 de 1999 y el Decreto 2364 de 2012 de la República de Colombia, la firma electrónica tiene la misma validez y efectos jurídicos que la firma manuscrita, siempre que el método usado permita identificar al firmante e indicar su aprobación del contenido. El registro de acceso con usuario y contraseña de cada persona en este sistema cumple dicha función.",
     CW
   );
   doc.text(notaLegal, MX, y);
@@ -1626,24 +1669,27 @@ async function generarInventarioPDF(vehId){
 }
 
 /* ---------- MÓDULO INVENTARIOS (búsqueda puntual por placa) ---------- */
-document.getElementById("iv-btn-buscar").addEventListener("click", buscarInventarioPuntual);
+document.getElementById("iv-btn-buscar").addEventListener("click", ()=>buscarInventarioPuntual());
 document.getElementById("iv-buscar-placa").addEventListener("keydown", e=>{ if(e.key==="Enter") buscarInventarioPuntual(); });
-function buscarInventarioPuntual(){
+function buscarInventarioPuntual(idElegido){
   const placa = normalizarPlaca(document.getElementById("iv-buscar-placa").value);
   const cont = document.getElementById("iv-resultado");
-  const v = db.vehiculos.find(x=>x.placa===placa);
+  const registros = vehiculosDePlaca(placa);
+  const v = registros.find(x=>x.id===idElegido) || registros[0];
   if(!v){ cont.innerHTML = `<div class="empty subtle">No hay ningún vehículo con esa placa.</div>`; return; }
   const t = tarifaDe(v.tipoId); const op = operadorDe(v.operadorId);
   const c = calcularCostos(v);
   cont.innerHTML = `
+    ${registros.length>1 ? `<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;"><span class="subtle">Esta placa tiene ${registros.length} registros:</span>
+      ${registros.map(r=>`<button class="btn small ${r.id===v.id?"":"secondary"}" onclick="buscarInventarioPuntual('${r.id}')">${fechaCorta(r.patioFecha||r.gruaFecha)} · ${estadoLabel(r.estado)}</button>`).join("")}</div>` : ""}
     <div class="ticket-row ${v.motivo}" style="margin-bottom:16px;">
-      <div class="ticket-plate">${v.placa}</div>
+      <div class="ticket-plate">${esc(v.placa)}</div>
       <div class="ticket-info">
-        <div class="t1">N.°${v.numeroInventario ?? "—"} · ${t?t.nombre:"—"} ${v.marca||""} ${v.color||""} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span> <span class="badge estado-${v.estado}">${estadoLabel(v.estado)}</span></div>
-        <div class="t2">Recibió en grúa: ${nombreConductor(v)}${v.gruaUnidadId ? " · unidad "+(gruaUnidadDe(v.gruaUnidadId)?.identificador||"—") : ""} · ${fechaCorta(v.gruaFecha)}</div>
-        <div class="t2">Recibió en patio: ${v.patioVigilante || "—"}${v.patioFecha ? " · "+fechaCorta(v.patioFecha) : ""}</div>
-        ${v.gruaDanos ? `<div class="t2">Daños reportados: ${v.gruaDanos}</div>` : ""}
-        ${v.patioObs ? `<div class="t2">Observaciones patio: ${v.patioObs}</div>` : ""}
+        <div class="t1">N.°${v.numeroInventario ?? "—"} · ${t?t.nombre:"—"} ${esc(v.marca||"")} ${esc(v.color||"")} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span> <span class="badge estado-${v.estado}">${estadoLabel(v.estado)}</span></div>
+        <div class="t2">Recibió en grúa: ${esc(nombreConductor(v))}${v.gruaUnidadId ? " · unidad "+esc(gruaUnidadDe(v.gruaUnidadId)?.identificador||"—") : ""} · ${fechaCorta(v.gruaFecha)}</div>
+        <div class="t2">Recibió en patio: ${esc(v.patioVigilante || "—")}${v.patioFecha ? " · "+fechaCorta(v.patioFecha) : ""}</div>
+        ${v.gruaDanos ? `<div class="t2">Daños reportados: ${esc(v.gruaDanos)}</div>` : ""}
+        ${v.patioObs ? `<div class="t2">Observaciones patio: ${esc(v.patioObs)}</div>` : ""}
         ${v.ordenSalida ? `<div class="t2">Orden de salida N.° ${v.ordenSalida} · ${fechaCorta(v.salidaFecha)}</div>` : ""}
         ${v.autorizaEntrega ? `<div class="t2">Autorización de entrega: ✅ adjunta</div>` : ""}
       </div>
@@ -1654,7 +1700,7 @@ function buscarInventarioPuntual(){
         ${(v.patioFotos||[]).map(f=>`<img src="${f}" class="foto-thumb" onclick="verFoto('${f}')">`).join("")}
         ${v.autorizaEntrega&&v.autorizaEntrega.foto ? `<img src="${v.autorizaEntrega.foto}" class="foto-thumb" onclick="verFoto('${v.autorizaEntrega.foto}')">` : ""}
       </div>` : ""}
-    <div class="split-box"><div class="flex-between"><span class="lbl">Parqueo (${fmt(t.parqueo)} × ${c.dias||0})</span><span class="val mono">${fmt(c.valorParqueo)}</span></div></div>
+    <div class="split-box"><div class="flex-between"><span class="lbl">Parqueo (${fmt(c.tarifaParqueo)} × ${c.dias||0})</span><span class="val mono">${fmt(c.valorParqueo)}</span></div></div>
     <div class="split-box"><div class="flex-between"><span class="lbl">Grúa</span><span class="val mono">${fmt(c.valorGrua)}</span></div></div>
     <div class="split-box" style="border-color:var(--amarillo);"><div class="flex-between"><span class="lbl">TOTAL</span><span class="val mono" style="color:var(--amarillo); font-size:22px;">${fmt(c.total)}</span></div></div>
     <button class="btn" style="width:100%; margin-top:12px;" onclick="generarInventarioPDF('${v.id}')">Descargar inventario en PDF</button>
@@ -1662,7 +1708,7 @@ function buscarInventarioPuntual(){
     <div class="card" style="margin-top:16px; border-color:var(--rojo);">
       <h3 style="margin:0 0 10px 0;">Corregir registro</h3>
       <label>Fecha de ingreso al patio</label>
-      <input type="date" id="iv-editar-fecha" value="${(v.patioFecha||v.gruaFecha||"").slice(0,10)}">
+      <input type="date" id="iv-editar-fecha" value="${(v.patioFecha||v.gruaFecha) ? fechaLocalYMD(new Date(v.patioFecha||v.gruaFecha)) : ""}">
       <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
         <button class="btn secondary small" onclick="guardarEdicionFechaInventario('${v.id}')">Guardar fecha</button>
         <button class="btn secondary small" style="border-color:var(--rojo); color:var(--rojo);" onclick="eliminarVehiculoInventario('${v.id}')">Eliminar este registro</button>
@@ -1670,21 +1716,25 @@ function buscarInventarioPuntual(){
     </div>` : ""}
   `;
 }
-function guardarEdicionFechaInventario(id){
+async function guardarEdicionFechaInventario(id){
   const v = db.vehiculos.find(x=>x.id===id); if(!v) return;
   const fechaStr = document.getElementById("iv-editar-fecha").value;
   if(!fechaStr){ toast("Elige una fecha"); return; }
+  if(fechaStr > fechaLocalYMD()){ toast("La fecha de ingreso no puede ser futura"); return; }
+  if(v.salidaFecha && fechaStr > fechaLocalYMD(new Date(v.salidaFecha))){ toast("La fecha de ingreso no puede ser posterior a la salida"); return; }
   const nuevaFecha = fechaStr + "T12:00:00";
-  v.gruaFecha = nuevaFecha;
-  v.patioFecha = nuevaFecha;
-  guardarVehiculo(v);
+  // fechaCorregida evita que "Corregir fechas" deshaga este cambio manual
+  const nuevo = {...v, gruaFecha: nuevaFecha, patioFecha: v.estado==="transito" ? null : nuevaFecha, fechaCorregida: true};
+  if(!(await guardarVehiculo(nuevo))) return;
+  db.vehiculos = db.vehiculos.map(x=>x.id===id ? nuevo : x);
   toast(`Fecha de ${v.placa} actualizada`);
+  buscarInventarioPuntual(id);
   renderAll();
 }
-function eliminarVehiculoInventario(id){
+async function eliminarVehiculoInventario(id){
   const v = db.vehiculos.find(x=>x.id===id); if(!v) return;
   if(!confirm(`¿Eliminar por completo el registro de ${v.placa}? Esta acción no se puede deshacer.`)) return;
-  borrarVehiculoDoc(id);
+  if(!(await borrarVehiculoDoc(id))) return;
   db.vehiculos = db.vehiculos.filter(x=>x.id!==id);
   toast(`Registro de ${v.placa} eliminado`);
   document.getElementById("iv-resultado").innerHTML = "";
@@ -1694,6 +1744,12 @@ function eliminarVehiculoInventario(id){
 
 /* ---------- INVENTARIO / ADMINISTRATIVO ---------- */
 
+function recibirEnPatio(id){
+  const v = db.vehiculos.find(x=>x.id===id); if(!v) return;
+  document.getElementById("p-buscar-placa").value = v.placa;
+  mostrarFormularioPatio(v);
+  window.scrollTo(0,0);
+}
 function renderListaTransito(){
   const cont = document.getElementById("lista-transito");
   const transito = db.vehiculos.filter(v=>v.estado==="transito");
@@ -1701,12 +1757,12 @@ function renderListaTransito(){
   cont.innerHTML = transito.map(v=>{
     const t = tarifaDe(v.tipoId); const op = operadorDe(v.operadorId);
     return `<div class="ticket-row ${v.motivo} transito">
-      <div class="ticket-plate">${v.placa}</div>
+      <div class="ticket-plate">${esc(v.placa)}</div>
       <div class="ticket-info">
-        <div class="t1">N.°${v.numeroInventario ?? "—"} · ${t?t.nombre:"—"} ${v.marca||""} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span></div>
-        <div class="t2">Grúa: ${nombreConductor(v)} · ${fechaCorta(v.gruaFecha)}</div>
+        <div class="t1">N.°${v.numeroInventario ?? "—"} · ${t?t.nombre:"—"} ${esc(v.marca||"")} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span></div>
+        <div class="t2">Grúa: ${esc(nombreConductor(v))} · ${fechaCorta(v.gruaFecha)}</div>
       </div>
-      <button class="btn small" onclick="document.getElementById('p-buscar-placa').value='${v.placa}'; buscarParaPatio(); window.scrollTo(0,0);">Recibir en patio</button>
+      <button class="btn small" onclick="recibirEnPatio('${v.id}')">Recibir en patio</button>
     </div>`;
   }).join("");
 }
@@ -1721,20 +1777,20 @@ document.getElementById("st-buscar-placa").addEventListener("keydown", e=>{ if(e
 function buscarParaSalidaTransito(){
   const placa = normalizarPlaca(document.getElementById("st-buscar-placa").value);
   const cont = document.getElementById("st-resultado");
-  const v = db.vehiculos.find(x=>x.placa===placa);
+  const v = vehiculosDePlaca(placa)[0];
   if(!v){ cont.innerHTML = `<div class="empty subtle">No hay ningún vehículo con esa placa.</div>`; return; }
   const t = tarifaDe(v.tipoId);
   const c = calcularCostos(v);
   cont.innerHTML = `
     <div class="ticket-row ${v.motivo}" style="margin-bottom:16px;">
-      <div class="ticket-plate">${v.placa}</div>
+      <div class="ticket-plate">${esc(v.placa)}</div>
       <div class="ticket-info">
         <div class="t1">N.°${v.numeroInventario ?? "—"} · ${t?t.nombre:"—"} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span> <span class="badge estado-${v.estado}">${estadoLabel(v.estado)}</span></div>
-        <div class="t2">Ingresó al patio: ${fechaCorta(v.patioFecha)} · ${c.dias||0} día(s) cobrados · Grúa: ${nombreConductor(v)}</div>
+        <div class="t2">Ingresó al patio: ${fechaCorta(v.patioFecha)} · ${c.dias||0} día(s) cobrados · Grúa: ${esc(nombreConductor(v))}</div>
         ${v.ordenSalida ? `<div class="t2">Orden de salida N.° ${v.ordenSalida} · ${fechaCorta(v.salidaFecha)}</div>` : ""}
       </div>
     </div>
-    <div class="split-box"><div class="flex-between"><span class="lbl">Parqueadero (${fmt(t?t.parqueo:0)} × ${c.dias||0})</span><span class="val mono">${fmt(c.valorParqueo)}</span></div></div>
+    <div class="split-box"><div class="flex-between"><span class="lbl">Parqueadero (${fmt(c.tarifaParqueo)} × ${c.dias||0})</span><span class="val mono">${fmt(c.valorParqueo)}</span></div></div>
     <div class="split-box"><div class="flex-between"><span class="lbl">Grúa (único)</span><span class="val mono">${fmt(c.valorGrua)}</span></div></div>
     <div class="divider"></div>
     <div class="split-box" style="border-color:var(--amarillo);"><div class="flex-between"><span class="lbl">TOTAL</span><span class="val mono" style="color:var(--amarillo); font-size:24px;">${fmt(c.total)}</span></div></div>
@@ -1746,16 +1802,36 @@ let fotoAutorizaTemp = null;
 function buscarParaSalida(){
   const placa = normalizarPlaca(document.getElementById("s-buscar-placa").value);
   const cont = document.getElementById("s-resultado");
-  const v = db.vehiculos.find(x=>x.placa===placa && x.estado==="patio");
+  const v = vehiculosDePlaca(placa).find(x=>x.estado==="patio");
   if(!v){
-    const enTransito = db.vehiculos.find(x=>x.placa===placa && x.estado==="transito");
+    const enTransito = vehiculosDePlaca(placa).find(x=>x.estado==="transito");
     cont.innerHTML = enTransito
       ? `<div class="empty subtle">Ese vehículo aún está "en camino" — primero debe confirmarse su recepción en el parqueadero.</div>`
       : `<div class="empty subtle">No hay ningún vehículo en patio con esa placa.</div>`;
     return;
   }
   fotoAutorizaTemp = null;
+  descuentoSalida = {id: v.id, descPctParqueo: Number(v.descPctParqueo)||0, descPctGrua: Number(v.descPctGrua)||0};
   renderTicketSalida(v);
+}
+// Descuento que se está escribiendo en pantalla. Va aparte del vehículo para no perderse si llega una actualización de la nube.
+let descuentoSalida = {id:null, descPctParqueo:0, descPctGrua:0};
+function montosSalidaHTML(veh){
+  const v = descuentoSalida.id===veh.id ? {...veh, ...descuentoSalida} : veh;
+  const c = calcularCostos(v);
+  return `
+    <div class="split-box"><div class="flex-between"><span class="lbl">Parqueadero (${fmt(c.tarifaParqueo)} × ${c.dias})${c.descPctParqueo>0?` · descuento ${c.descPctParqueo}%`:""}</span><span class="val mono">${fmt(c.valorParqueo)}</span></div></div>
+    <div class="split-box"><div class="flex-between"><span class="lbl">Grúa (único)${c.descPctGrua>0?` · descuento ${c.descPctGrua}%`:""}</span><span class="val mono">${fmt(c.valorGrua)}</span></div></div>
+    <div class="divider"></div>
+    <div class="split-box" style="border-color:var(--amarillo);"><div class="flex-between"><span class="lbl">TOTAL A COBRAR</span><span class="val mono" style="color:var(--amarillo); font-size:24px;">${fmt(c.total)}</span></div></div>
+    <div class="divider"></div>
+    ${v.motivo === "accidente" ? `
+    <div class="split-box" style="border-color:var(--verde);"><div class="flex-between"><span class="lbl">Por accidente: no se comparte nada, 100% queda para nosotros</span><span class="val mono" style="color:var(--verde);">${fmt(c.total)}</span></div></div>
+    ` : `
+    <div class="split-box" style="border-color:var(--azul);"><div class="flex-between"><span class="lbl">10% Secretaría de Tránsito</span><span class="val mono" style="color:var(--azul);">${fmt(c.secretaria)}</span></div></div>
+    <div class="split-box" style="border-color:var(--verde);"><div class="flex-between"><span class="lbl">90% Parqueadero y grúa</span><span class="val mono" style="color:var(--verde);">${fmt(c.total-c.secretaria)}</span></div></div>
+    `}
+  `;
 }
 function renderTicketSalida(v){
   const cont = document.getElementById("s-resultado");
@@ -1764,10 +1840,10 @@ function renderTicketSalida(v){
   const puedeDescuento = sesion && (sesion.rol==="admin" || sesion.rol==="administrador");
   cont.innerHTML = `
     <div class="ticket-row ${v.motivo}" style="margin-bottom:16px;">
-      <div class="ticket-plate">${v.placa}</div>
+      <div class="ticket-plate">${esc(v.placa)}</div>
       <div class="ticket-info">
-        <div class="t1">N.°${v.numeroInventario ?? "—"} · ${t.nombre} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span></div>
-        <div class="t2">Ingresó al patio: ${fechaCorta(v.patioFecha)} · ${c.dias} día(s) cobrados · Grúa: ${nombreConductor(v)}</div>
+        <div class="t1">N.°${v.numeroInventario ?? "—"} · ${t?t.nombre:"—"} <span class="badge ${v.motivo}">${motivoLabel(v.motivo)}</span></div>
+        <div class="t2">Ingresó al patio: ${fechaCorta(v.patioFecha)} · ${c.dias} día(s) cobrados · Grúa: ${esc(nombreConductor(v))}</div>
       </div>
     </div>
     ${puedeDescuento ? `
@@ -1779,17 +1855,7 @@ function renderTicketSalida(v){
       </div>
     </div>
     ` : ""}
-    <div class="split-box"><div class="flex-between"><span class="lbl">Parqueadero (${fmt(t.parqueo)} × ${c.dias})${c.descPctParqueo>0?` · descuento ${c.descPctParqueo}%`:""}</span><span class="val mono">${fmt(c.valorParqueo)}</span></div></div>
-    <div class="split-box"><div class="flex-between"><span class="lbl">Grúa (único)${c.descPctGrua>0?` · descuento ${c.descPctGrua}%`:""}</span><span class="val mono">${fmt(c.valorGrua)}</span></div></div>
-    <div class="divider"></div>
-    <div class="split-box" style="border-color:var(--amarillo);"><div class="flex-between"><span class="lbl">TOTAL A COBRAR</span><span class="val mono" style="color:var(--amarillo); font-size:24px;">${fmt(c.total)}</span></div></div>
-    <div class="divider"></div>
-    ${v.motivo === "accidente" ? `
-    <div class="split-box" style="border-color:var(--verde);"><div class="flex-between"><span class="lbl">Por accidente: no se comparte nada, 100% queda para nosotros</span><span class="val mono" style="color:var(--verde);">${fmt(c.total)}</span></div></div>
-    ` : `
-    <div class="split-box" style="border-color:var(--azul);"><div class="flex-between"><span class="lbl">10% Secretaría de Tránsito</span><span class="val mono" style="color:var(--azul);">${fmt(c.secretaria)}</span></div></div>
-    <div class="split-box" style="border-color:var(--verde);"><div class="flex-between"><span class="lbl">90% Parqueadero y grúa</span><span class="val mono" style="color:var(--verde);">${fmt(c.total-c.secretaria)}</span></div></div>
-    `}
+    <div id="s-montos">${montosSalidaHTML(v)}</div>
     ${v.motivo === "accidente" ? `
     <div class="divider"></div>
     <div class="card" style="border-color:var(--naranja); padding:16px;">
@@ -1799,16 +1865,14 @@ function renderTicketSalida(v){
       <div class="fotos-preview" id="s-autoriza-foto-preview"></div>
     </div>
     ` : ""}
-    <button class="btn" style="width:100%; margin-top:10px;" onclick="confirmarSalida('${v.id}')">Confirmar salida y liquidar</button>
+    <button class="btn" style="width:100%; margin-top:10px;" id="s-btn-confirmar" onclick="confirmarSalida('${v.id}')">Confirmar salida y liquidar</button>
   `;
   if(puedeDescuento){
-    document.getElementById("s-desc-parqueo").addEventListener("input", e=>{
-      v.descPctParqueo = Math.max(0, Math.min(100, Number(e.target.value)||0));
-      renderTicketSalida(v);
-    });
-    document.getElementById("s-desc-grua").addEventListener("input", e=>{
-      v.descPctGrua = Math.max(0, Math.min(100, Number(e.target.value)||0));
-      renderTicketSalida(v);
+    [["s-desc-parqueo","descPctParqueo"],["s-desc-grua","descPctGrua"]].forEach(([idCampo,campo])=>{
+      document.getElementById(idCampo).addEventListener("input", e=>{
+        descuentoSalida[campo] = Math.max(0, Math.min(100, Number(e.target.value)||0));
+        document.getElementById("s-montos").innerHTML = montosSalidaHTML(v); // solo los valores: el campo no pierde el foco
+      });
     });
   }
   if(v.motivo === "accidente"){
@@ -1824,22 +1888,30 @@ function renderTicketSalida(v){
 }
 async function confirmarSalida(vehId){
   const v = db.vehiculos.find(x=>x.id===vehId); if(!v) return;
-  if(v.motivo === "accidente"){
-    if(!fotoAutorizaTemp){ toast("Adjunta la foto del oficio que autoriza la entrega"); return; }
-    v.autorizaEntrega = { foto: fotoAutorizaTemp };
-  }
-  let ordenSalida;
-  try{ ordenSalida = await siguienteNumero("consecutivoSalida"); }
-  catch(err){ return; }
-  v.salidaFecha = new Date().toISOString();
-  v.estado = "salido";
-  v.ordenSalida = ordenSalida;
-  if(!(await guardarVehiculo(v))){ v.estado = "patio"; v.salidaFecha = null; v.ordenSalida = null; return; }
-  toast(`Salida de ${v.placa} registrada — Orden de salida N.° ${v.ordenSalida}`);
-  document.getElementById("s-resultado").innerHTML = "";
-  document.getElementById("s-buscar-placa").value = "";
-  fotoAutorizaTemp = null;
-  renderAll();
+  if(v.estado !== "patio"){ toast("Este vehículo ya no está en patio — búscalo de nuevo"); return; }
+  if(v.motivo === "accidente" && !fotoAutorizaTemp){ toast("Adjunta la foto del oficio que autoriza la entrega"); return; }
+  const btn = document.getElementById("s-btn-confirmar");
+  if(btn && btn.disabled) return; // evita doble salida por doble toque
+  if(btn) btn.disabled = true;
+  try{
+    // Se lee otra vez de la nube por si otro equipo acaba de darle salida
+    const doc = await conTiempo(vehiculosCol.doc(vehId).get(), 10000);
+    if(!doc.exists || doc.data().estado !== "patio"){ toast("Otro usuario ya cambió este vehículo — búscalo de nuevo"); return; }
+    const ordenSalida = await siguienteNumero("consecutivoSalida");
+    const t = tarifaDe(v.tipoId);
+    const nuevo = {...v, salidaFecha: new Date().toISOString(), estado: "salido", ordenSalida,
+      tarifaParqueo: t ? t.parqueo : 0, tarifaGrua: t ? t.grua : 0};
+    if(descuentoSalida.id === vehId){ nuevo.descPctParqueo = descuentoSalida.descPctParqueo; nuevo.descPctGrua = descuentoSalida.descPctGrua; }
+    if(v.motivo === "accidente") nuevo.autorizaEntrega = { foto: fotoAutorizaTemp };
+    if(!(await guardarVehiculo(nuevo))) return;
+    db.vehiculos = db.vehiculos.map(x=>x.id===vehId ? nuevo : x);
+    toast(`Salida de ${v.placa} registrada — Orden de salida N.° ${ordenSalida}`);
+    document.getElementById("s-resultado").innerHTML = "";
+    document.getElementById("s-buscar-placa").value = "";
+    fotoAutorizaTemp = null;
+    renderAll();
+  }catch(e){ console.error(e); toast("⚠ No se registró la salida. Revisa tu internet e inténtalo de nuevo."); }
+  finally{ if(btn) btn.disabled = false; }
 }
 
 /* ---------- LIQUIDACIONES ---------- */
@@ -1862,61 +1934,103 @@ function renderLiquidaciones(){
       <div class="op-total">${fmt(total)}</div>
       <div class="subtle" style="margin-bottom:10px;">Neto final sin liquidar (Secretaría y Pagos a terceros ya descontados) · ${vehOp.length} vehículo(s)</div>
       ${pendPatio ? `<div class="subtle" style="margin-bottom:10px;">🚛 ${pendPatio} vehículo(s) suyo(s) aún no han salido (no cuentan todavía)</div>` : ""}
-      <button class="btn small" ${total<=0?"disabled":""} onclick="abrirLiquidar('${op.id}')">Liquidar pago</button>
+      <button class="btn small" ${!vehOp.length?"disabled":""} onclick="abrirLiquidar('${op.id}')">Liquidar pago</button>
     </div>`;
   }).join("");
 }
-let liquidarOpId = null;
+let liquidarOpId = null, liquidarIds = [];
 function abrirLiquidar(opId){
   liquidarOpId = opId;
   const op = operadorDe(opId);
   const vehOp = db.vehiculos.filter(v=>v.operadorId===opId && v.estado==="salido" && !v.liquidado);
+  liquidarIds = vehOp.map(v=>v.id).slice(0, 450); // límite de Firebase por operación
+  vehOp.splice(450);
   const total = vehOp.reduce((s,v)=> s + calcularCostos(v).gruaNeta, 0);
   document.getElementById("modal-liquidar-contenido").innerHTML = `
     <p class="subtle">Operador: <b style="color:var(--texto)">${op.nombre}</b></p>
     <div class="divider"></div>
-    ${vehOp.map(v=>`<div class="flex-between" style="margin-bottom:6px;"><span class="mono">${v.placa}</span><span class="mono">${fmt(calcularCostos(v).gruaNeta)}</span></div>`).join("")}
+    ${vehOp.map(v=>`<div class="flex-between" style="margin-bottom:6px;"><span class="mono">${esc(v.placa)}</span><span class="mono">${fmt(calcularCostos(v).gruaNeta)}</span></div>`).join("")}
     <div class="divider"></div>
     <div class="flex-between"><b>Total neto a pagar</b><b class="mono" style="color:var(--amarillo); font-size:20px;">${fmt(total)}</b></div>
   `;
   document.getElementById("modal-liquidar").classList.add("active");
 }
 document.getElementById("btn-cancelar-liquidar").addEventListener("click", ()=> document.getElementById("modal-liquidar").classList.remove("active"));
-document.getElementById("btn-confirmar-liquidar").addEventListener("click", ()=>{
-  const vehiculosALiquidar = db.vehiculos.filter(v=>v.operadorId===liquidarOpId && v.estado==="salido" && !v.liquidado);
+document.getElementById("btn-confirmar-liquidar").addEventListener("click", async ()=>{
+  const btn = document.getElementById("btn-confirmar-liquidar");
+  if(btn.disabled) return;
+  // Se paga exactamente lo que se mostró en la ventana, aunque salga otro vehículo mientras tanto
+  const vehiculosALiquidar = db.vehiculos.filter(v=>liquidarIds.includes(v.id) && v.estado==="salido" && !v.liquidado);
+  if(!vehiculosALiquidar.length){ toast("Estos vehículos ya estaban liquidados"); document.getElementById("modal-liquidar").classList.remove("active"); return; }
+  if(vehiculosALiquidar.length !== liquidarIds.length){ toast("La lista cambió — revisa el nuevo total antes de confirmar"); abrirLiquidar(liquidarOpId); return; }
   const total = vehiculosALiquidar.reduce((s,v)=> s + calcularCostos(v).gruaNeta, 0);
   const op = operadorDe(liquidarOpId);
-  vehiculosALiquidar.forEach(v=>{ v.liquidado = true; guardarVehiculo(v); });
-  if(total > 0){
-    const gasto = {
-      id: uid(),
-      fecha: new Date().toISOString(),
-      categoria: "grua",
-      descripcion: `Liquidación a ${op?op.nombre:"operador"} — ${vehiculosALiquidar.length} vehículo(s): ${vehiculosALiquidar.map(v=>v.placa).join(", ")}`,
-      valor: Math.round(total),
-      comprobante: null,
-      registradoPor: sesion ? sesion.nombre : "—",
-    };
-    db.gastos.push(gasto);
-    guardarGasto(gasto);
-  }
-  document.getElementById("modal-liquidar").classList.remove("active");
-  toast(`Pago liquidado — se registró automáticamente como gasto (${fmt(total)})`);
-  renderAll();
+  btn.disabled = true;
+  try{
+    // El gasto y los vehículos se guardan juntos: o queda todo, o no queda nada
+    const batch = dbFire.batch();
+    vehiculosALiquidar.forEach(v=> batch.update(vehiculosCol.doc(v.id), {liquidado:true}));
+    if(total > 0){
+      const gasto = {
+        id: uid(),
+        fecha: new Date().toISOString(),
+        categoria: "grua",
+        liquidacion: true,
+        descripcion: `Liquidación a ${op?op.nombre:"operador"} — ${vehiculosALiquidar.length} vehículo(s): ${vehiculosALiquidar.map(v=>v.placa).join(", ")}`,
+        valor: Math.round(total),
+        comprobante: null,
+        registradoPor: sesion ? sesion.nombre : "—",
+      };
+      batch.set(gastosCol.doc(gasto.id), gasto);
+    }
+    let sinSenal = false;
+    try{ await conTiempo(batch.commit(), 15000); }
+    catch(e){ if(e && e.message==="tiempo") sinSenal = true; else throw e; }
+    vehiculosALiquidar.forEach(v=>{ v.liquidado = true; });
+    document.getElementById("modal-liquidar").classList.remove("active");
+    toast(sinSenal ? "📶 Sin señal: la liquidación quedó en este equipo y se sube sola cuando vuelva el internet." : `Pago liquidado — se registró automáticamente como gasto (${fmt(total)})`);
+    renderAll();
+  }catch(e){ console.error(e); toast("⚠ No se pudo registrar la liquidación. No se cambió nada, inténtalo de nuevo."); }
+  finally{ btn.disabled = false; }
 });
 
 /* ---------- USUARIOS (solo administrador) ---------- */
-document.getElementById("form-crear-usuario-admin").addEventListener("submit", e=>{
+document.getElementById("au-empresa").innerHTML = EMPRESAS_OPERADORAS.map(e=>`<option value="${e.id}">${e.nombre}</option>`).join("");
+document.getElementById("au-rol").addEventListener("change", e=>{ document.getElementById("au-empresa-wrap").style.display = e.target.value==="grua" ? "" : "none"; });
+let appCreadora = null; // segunda conexión: crear la cuenta de otra persona no cierra la sesión del administrador
+document.getElementById("form-crear-usuario-admin").addEventListener("submit", async e=>{
   e.preventDefault();
+  if(!(sesion && sesion.rol==="admin")) return;
+  const form = e.target;
   const nombre = document.getElementById("au-nombre").value.trim();
   const usuario = document.getElementById("au-usuario").value.trim();
   const password = document.getElementById("au-password").value;
   const rol = document.getElementById("au-rol").value;
-  toast("Para crear usuarios ahora deben registrarse ellos mismos desde la pantalla de inicio de sesión (usuario y contraseña reales) — tú solo apruebas su rol abajo."); return;
-  document.getElementById("form-crear-usuario-admin").reset();
-  toast(`Usuario "${nombre}" creado`);
-  poblarOperadores(selGOperador,true);
-  renderAll();
+  const errorUsuario = validarUsuario(usuario);
+  if(!nombre){ toast("Escribe el nombre"); return; }
+  if(errorUsuario){ toast(errorUsuario); return; }
+  if(password.length < 6){ toast("La contraseña debe tener al menos 6 caracteres"); return; }
+  const btn = form.querySelector("button");
+  btn.disabled = true;
+  let cuenta = null;
+  try{
+    if(!appCreadora) appCreadora = firebase.initializeApp(firebaseConfig, "crear-usuarios");
+    const authCrear = appCreadora.auth();
+    await authCrear.setPersistence(firebase.auth.Auth.Persistence.NONE);
+    cuenta = (await authCrear.createUserWithEmailAndPassword(usuarioAEmail(usuario), password)).user;
+    await usuariosCol.doc(cuenta.uid).set({ id: cuenta.uid, usuario, nombre, cedula: null, placaGrua: null,
+      empresaId: rol==="grua" ? document.getElementById("au-empresa").value : null, rol, estado: "activo" });
+    cuenta = null;
+    await authCrear.signOut();
+    form.reset();
+    document.getElementById("au-empresa-wrap").style.display = "";
+    toast(`Usuario "${nombre}" creado como ${rolLabel(rol)}`);
+    renderAll();
+  }catch(err){
+    console.error(err);
+    if(cuenta){ try{ await cuenta.delete(); }catch(e2){ console.error(e2); } }
+    toast(err && err.code==="auth/email-already-in-use" ? "Ese usuario ya existe (o existió antes), elige otro." : "⚠ No se pudo crear el usuario. Inténtalo de nuevo.");
+  }finally{ btn.disabled = false; }
 });
 function rolLabel(r){
   return {admin:"Administrador general", administrador:"Administrador", grua:"Operador de grúa", vigilante:"Encargado de patio", secretaria:"Secretaría", transito:"Secretaría de Tránsito"}[r] || r;
@@ -1935,7 +2049,7 @@ function renderOperadoresTab(){
   const pendientes = db.usuarios.filter(u=>u.estado==="pendiente");
   document.getElementById("lista-pendientes").innerHTML = (pendientes.length ? pendientes.map(u=>`
     <div class="ticket-row" style="border-left-color:var(--amarillo); flex-wrap:wrap;">
-      <div class="ticket-info"><div class="t1">${u.nombre}</div><div class="t2">usuario: ${u.usuario}${u.cedula?" · C.C. "+u.cedula:""}${u.placaGrua?" · Grúa: "+u.placaGrua:""}</div></div>
+      <div class="ticket-info"><div class="t1">${esc(u.nombre)}</div><div class="t2">usuario: ${esc(u.usuario)}${u.cedula?" · C.C. "+esc(u.cedula):""}${u.placaGrua?" · Grúa: "+esc(u.placaGrua):""}</div></div>
       <select id="rol-pend-${u.id}" style="width:auto; margin:0;" ${dis}>
         <option value="grua">Operador de grúa</option>
         <option value="vigilante">Encargado de patio</option>
@@ -1957,8 +2071,8 @@ function renderOperadoresTab(){
     const esYo = sesion && u.id===sesion.id;
     const gruasDelOperador = u.rol==="grua" ? db.gruas.filter(g=>g.operadorId===u.id) : [];
     return `<div class="card">
-      <div class="flex-between"><h3 style="margin:0;">${u.nombre}${esYo?" (tú)":""}</h3><span class="badge estado-patio">${rolLabel(u.rol)}</span></div>
-      <div class="subtle">usuario: ${u.usuario}</div>
+      <div class="flex-between"><h3 style="margin:0;">${esc(u.nombre)}${esYo?" (tú)":""}</h3><span class="badge estado-patio">${rolLabel(u.rol)}</span></div>
+      <div class="subtle">usuario: ${esc(u.usuario)}</div>
       <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
         <button class="btn secondary small" onclick="restablecerPassword('${u.id}')" ${dis}>Restablecer contraseña</button>
         <button class="btn secondary small" onclick="eliminarUsuario('${u.id}')" ${(esYo||!esAdminGeneral)?"disabled":""}>Eliminar</button>
@@ -1969,7 +2083,7 @@ function renderOperadoresTab(){
       <div style="margin-bottom:8px;">
         ${gruasDelOperador.length ? gruasDelOperador.map(g=>`
           <div class="flex-between" style="padding:5px 0;">
-            <span class="mono" style="font-size:12.5px;">${g.identificador}${g.conductor?" · "+g.conductor:""}</span>
+            <span class="mono" style="font-size:12.5px;">${esc(g.identificador)}${g.conductor?" · "+esc(g.conductor):""}</span>
             <button class="btn secondary small" onclick="eliminarGrua('${g.id}')" style="padding:3px 8px; font-size:11px;" ${dis}>✕</button>
           </div>`).join("") : `<div class="subtle" style="font-size:12px;">Sin grúas registradas — se usará el nombre del operador directamente.</div>`}
       </div>
@@ -2021,7 +2135,8 @@ function eliminarUsuario(id){
   renderAll();
 }
 function restablecerPassword(id){
-  toast("Por seguridad, cada quien debe restablecer su propia contraseña. Pídele a esa persona que use \"¿Olvidaste tu contraseña?\" (próximamente) o que se registre de nuevo si perdió el acceso.");
+  const u = db.usuarios.find(x=>x.id===id);
+  alert(`Firebase no deja cambiar desde aquí la contraseña de otra persona.\n\nSi ${u?u.nombre:"esta persona"} perdió el acceso: créale un usuario nuevo con otro nombre en "Crear usuario directamente" y elimina el anterior. El historial de vehículos no se pierde.`);
 }
 
 /* ---------- IMPORTAR DESDE EXCEL ---------- */
@@ -2044,6 +2159,11 @@ const MAPA_TIPOS = {
   "VOLQUETA SENCILLA":"volqueta", "VOLQUETA":"volqueta",
 };
 function parsearFechaExcel(raw){
+  // Excel guarda las fechas como número de días: leerlo así evita corrimientos de un día o día/mes invertidos
+  if(typeof raw === "number" && raw > 20000 && raw < 80000){
+    const f = XLSX.SSF.parse_date_code(Math.floor(raw + 0.001));
+    return new Date(f.y, f.m-1, f.d, 12,0,0);
+  }
   const hoyLocal = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 12,0,0); };
   if(!raw) return hoyLocal();
   // SheetJS con cellDates:true puede entregar un objeto Date ya construido
@@ -2058,6 +2178,9 @@ function parsearFechaExcel(raw){
   // "07/08/2026" o "07-08-2026" (día/mes/año)
   m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
   if(m) return new Date(Number(m[3]), Number(m[2])-1, Number(m[1]), 12,0,0);
+  // "07/08/26" (día/mes/año de dos cifras)
+  m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2})$/);
+  if(m) return new Date(2000+Number(m[3]), Number(m[2])-1, Number(m[1]), 12,0,0);
   // Último intento: tomar los componentes en UTC para no perder el día por la zona horaria
   const d = new Date(str);
   if(!isNaN(d.getTime())) return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12,0,0);
@@ -2071,7 +2194,8 @@ function matchTipoId(raw){
   const norm = normalizarTexto(raw);
   if(!norm) return null;
   if(MAPA_TIPOS[norm]) return MAPA_TIPOS[norm];
-  for(const k in MAPA_TIPOS){ if(norm.includes(k)) return MAPA_TIPOS[k]; }
+  // Primero los nombres más largos: "MOTOCARRO AKT" no debe caer en "MOTO"
+  for(const k of Object.keys(MAPA_TIPOS).sort((a,b)=>b.length-a.length)){ if(norm.includes(k)) return MAPA_TIPOS[k]; }
   return null;
 }
 function poblarOperadoresImport(){
@@ -2085,7 +2209,7 @@ document.getElementById("imp-archivo").addEventListener("change", e=>{
   reader.onload = ev => {
     try{
       const data = new Uint8Array(ev.target.result);
-      window.impWorkbook = XLSX.read(data, {type:"array", cellDates:true});
+      window.impWorkbook = XLSX.read(data, {type:"array"});
       const selHoja = document.getElementById("imp-hoja");
       selHoja.innerHTML = window.impWorkbook.SheetNames.map(n=>`<option value="${n}">${n}</option>`).join("");
       poblarOperadoresImport();
@@ -2102,7 +2226,7 @@ function leerFilasImportacion(){
   const hoja = document.getElementById("imp-hoja").value;
   const ws = window.impWorkbook.Sheets[hoja];
   if(!ws) return [];
-  const filas = XLSX.utils.sheet_to_json(ws, {header:1, raw:false});
+  const filas = XLSX.utils.sheet_to_json(ws, {header:1, raw:true});
   return filas.filter(row=>{
     const placa = normalizarPlaca(row[1]);
     return placa && placa!=="PLACA" && placa!=="P";
@@ -2121,13 +2245,15 @@ document.getElementById("imp-btn-importar").addEventListener("click", async ()=>
   const btnImportar = document.getElementById("imp-btn-importar");
   btnImportar.disabled = true;
 
-  let importados = 0, omitidos = 0, tipoNoReconocido = 0;
+  let importados = 0, omitidos = 0, tipoNoReconocido = 0, sinFecha = 0, fallidos = 0;
   for(const row of filas){
     const placa = normalizarPlaca(row[1]);
     if(!placa){ continue; }
-    if(db.vehiculos.some(v=>v.placa===placa && v.estado!=="salido")){ omitidos++; continue; }
+    if(vehiculoActivo(placa)){ omitidos++; continue; }
 
-    const fecha = parsearFechaExcel(row[0]);
+    let fecha = parsearFechaExcel(row[0]);
+    if(isNaN(fecha.getTime())) fecha = parsearFechaExcel(null);
+    const faltaFecha = !row[0] || (fechaLocalYMD(fecha)===fechaLocalYMD() && !/\d/.test(String(row[0])));
 
     const tipoOriginal = (row[2]||"").toString().trim();
     let tipoId = matchTipoId(tipoOriginal);
@@ -2148,7 +2274,7 @@ document.getElementById("imp-btn-importar").addEventListener("click", async ()=>
     const color = (row[4]||"").toString().trim() || "No registrado";
     let numeroInventario;
     try{ numeroInventario = await siguienteNumero("consecutivoInventario"); }
-    catch(err){ continue; }
+    catch(err){ fallidos++; continue; }
 
     const vehiculoImportado = {
       id: uid(), placa, numeroInventario,
@@ -2163,15 +2289,18 @@ document.getElementById("imp-btn-importar").addEventListener("click", async ()=>
       patioFecha: fecha.toISOString(),
       salidaFecha: null, ordenSalida: null, liquidado: false,
     };
-    db.vehiculos.push(vehiculoImportado);
+    if(!(await guardarVehiculo(vehiculoImportado))){ fallidos++; continue; }
+    if(!db.vehiculos.some(x=>x.id===vehiculoImportado.id)) db.vehiculos.push(vehiculoImportado);
+    if(faltaFecha) sinFecha++;
     importados++;
-    await guardarVehiculo(vehiculoImportado);
   }
 
   let msg = `Se importaron ${importados} vehículo(s).`;
   if(omitidos) msg += ` ${omitidos} se omitieron por tener ya una placa activa igual.`;
   if(tipoNoReconocido) msg += ` ${tipoNoReconocido} quedaron con tipo "Automóvil" por defecto (revísalos en Inventario).`;
-  toast(msg);
+  if(sinFecha) msg += ` ${sinFecha} no tenían fecha y quedaron con la de hoy (corrígelos en Inventarios).`;
+  if(fallidos) msg += ` ⚠ ${fallidos} NO se guardaron: vuelve a importar el mismo archivo para reintentarlos.`;
+  if(omitidos || tipoNoReconocido || sinFecha || fallidos) alert(msg); else toast(msg);
   poblarOperadores(selGOperador,true);
   document.getElementById("imp-archivo").value = "";
   document.getElementById("imp-config").style.display = "none";
@@ -2191,10 +2320,26 @@ function renderTarifas(){
   document.getElementById("btn-guardar-tarifas").style.display = esAdminGeneral ? "inline-block" : "none";
   document.getElementById("tarifas-solo-lectura-nota").style.display = esAdminGeneral ? "none" : "block";
 }
-document.getElementById("btn-guardar-tarifas").addEventListener("click", ()=>{
+document.getElementById("btn-guardar-tarifas").addEventListener("click", async ()=>{
   if(!(sesion && sesion.rol==="admin")) return;
-  document.querySelectorAll("#tabla-tarifas input").forEach(inp=>{ const t=tarifaDe(inp.dataset.id); if(t) t[inp.dataset.campo]=Number(inp.value)||0; });
-  guardarTarifas(); toast("Tarifas actualizadas"); renderAll();
+  const btn = document.getElementById("btn-guardar-tarifas");
+  const nuevas = copiaTarifas(db.tarifas);
+  document.querySelectorAll("#tabla-tarifas input").forEach(inp=>{ const t=nuevas.find(x=>x.id===inp.dataset.id); if(t) t[inp.dataset.campo]=Number(inp.value)||0; });
+  btn.disabled = true;
+  try{
+    // Antes de cambiar precios, los vehículos que ya salieron quedan con la tarifa que tenían
+    const porCongelar = db.vehiculos.filter(v=>v.estado==="salido" && v.tarifaParqueo == null);
+    for(let i=0;i<porCongelar.length;i+=400){
+      const batch = dbFire.batch();
+      porCongelar.slice(i,i+400).forEach(v=>{ const t = tarifaDe(v.tipoId); if(t) batch.update(vehiculosCol.doc(v.id), {tarifaParqueo:t.parqueo, tarifaGrua:t.grua}); });
+      await conTiempo(batch.commit(), 30000);
+    }
+    await conTiempo(configCol.doc("tarifas").set({lista: nuevas}), 15000);
+    db.tarifas = nuevas;
+    toast("Tarifas actualizadas — los vehículos que ya salieron conservan su valor");
+    renderAll();
+  }catch(e){ console.error(e); toast("⚠ No se pudieron guardar las tarifas. Revisa tu internet e inténtalo de nuevo."); }
+  finally{ btn.disabled = false; }
 });
 
 /* ---------- DASHBOARD ---------- */
@@ -2229,7 +2374,7 @@ function renderDashboard(){
   document.getElementById("ultimos-movimientos").innerHTML = ult.length ? ult.map(v=>{
     let texto = v.estado==="salido" ? "Salió · "+fechaCorta(v.salidaFecha) : v.estado==="patio" ? "En patio · "+fechaCorta(v.patioFecha) : "En camino · "+fechaCorta(v.gruaFecha);
     return `<div class="ticket-row ${v.motivo}" style="padding:10px 12px;">
-      <div class="ticket-plate" style="min-width:85px; font-size:13px;">${v.placa}</div>
+      <div class="ticket-plate" style="min-width:85px; font-size:13px;">${esc(v.placa)}</div>
       <div class="ticket-info"><div class="t2">${texto}</div></div>
       <span class="badge estado-${v.estado}">${estadoLabel(v.estado)}</span>
     </div>`;
@@ -2238,7 +2383,7 @@ function renderDashboard(){
   document.getElementById("pendiente-patio").innerHTML = transito.length ? transito.map(v=>{
     const op = operadorDe(v.operadorId);
     return `<div class="flex-between" style="padding:8px 0; border-bottom:1px solid var(--linea);">
-      <span class="mono">${v.placa} <span class="subtle">(grúa: ${nombreConductor(v)})</span></span>
+      <span class="mono">${esc(v.placa)} <span class="subtle">(grúa: ${esc(nombreConductor(v))})</span></span>
       <span class="subtle mono">${fechaCorta(v.gruaFecha)}</span>
     </div>`;
   }).join("") : `<div class="empty subtle">Nada pendiente</div>`;
@@ -2365,15 +2510,7 @@ function dentroDe(fechaIso, inicio, fin){
   const f = new Date(fechaIso);
   return f >= inicio && f <= fin;
 }
-function rangoSemanaEnMes(anio, mesIdx, semanaN){
-  const diasEnMes = new Date(anio, mesIdx+1, 0).getDate();
-  let dIni, dFin;
-  if(semanaN===1){ dIni=1; dFin=7; }
-  else if(semanaN===2){ dIni=8; dFin=14; }
-  else if(semanaN===3){ dIni=15; dFin=21; }
-  else { dIni=22; dFin=diasEnMes; }
-  return { inicio: new Date(anio, mesIdx, dIni, 0,0,0), fin: new Date(anio, mesIdx, dFin, 23,59,59) };
-}
+
 function rangoMes(anio, mesIdx){
   return { inicio: new Date(anio, mesIdx, 1, 0,0,0), fin: new Date(anio, mesIdx+1, 0, 23,59,59) };
 }
@@ -2386,11 +2523,23 @@ function rangoSemanaGrua(anio, mesIdx, semanaN){
   const primerViernes = new Date(anio, mesIdx, 1 + diasHastaViernes);
   const finViernes = new Date(primerViernes);
   finViernes.setDate(finViernes.getDate() + (semanaN-1)*7);
-  const fin = new Date(finViernes.getFullYear(), finViernes.getMonth(), finViernes.getDate(), 23,59,59);
+  const fin = new Date(finViernes.getFullYear(), finViernes.getMonth(), finViernes.getDate(), 23,59,59,999);
   const inicio = new Date(fin);
   inicio.setDate(inicio.getDate()-6); // sábado de esa misma semana
   inicio.setHours(0,0,0,0);
   return { inicio, fin };
+}
+// Cuántas semanas de pago cierran en el mes (4 o 5, según los viernes que tenga)
+function viernesDelMes(anio, mesIdx){
+  const dias = new Date(anio, mesIdx+1, 0).getDate(), lista = [];
+  for(let d=1; d<=dias; d++) if(new Date(anio, mesIdx, d).getDay()===5) lista.push(d);
+  return lista;
+}
+function poblarSemanas(prefijo){
+  const sel = document.getElementById(prefijo+"-semana"), anterior = Number(sel.value)||1;
+  const viernes = viernesDelMes(Number(document.getElementById(prefijo+"-anio").value), Number(document.getElementById(prefijo+"-mes").value));
+  sel.innerHTML = viernes.map((d,i)=>`<option value="${i+1}">Semana ${i+1} (cierra el viernes ${d})</option>`).join("");
+  sel.value = Math.min(anterior, viernes.length);
 }
 function poblarAnioMes(selAnio, selMes){
   const hoy = new Date().getFullYear();
@@ -2401,7 +2550,14 @@ function poblarAnioMes(selAnio, selMes){
 }
 poblarAnioMes(document.getElementById("sec-anio"), document.getElementById("sec-mes"));
 poblarAnioMes(document.getElementById("ter-anio"), document.getElementById("ter-mes"));
-document.getElementById("sec-semana").innerHTML = [1,2,3,4].map(n=>`<option value="${n}">Semana ${n}</option>`).join("");
+["sec","ter"].forEach(p=>{
+  poblarSemanas(p);
+  [p+"-anio", p+"-mes"].forEach(id=>document.getElementById(id).addEventListener("change", ()=>poblarSemanas(p)));
+  // Arranca en la semana en curso (si hoy es después del último viernes del mes, en la última)
+  const viernes = viernesDelMes(new Date().getFullYear(), new Date().getMonth());
+  const i = viernes.findIndex(d=>d >= new Date().getDate());
+  document.getElementById(p+"-semana").value = i<0 ? viernes.length : i+1;
+});
 document.getElementById("ter-empresa").innerHTML =
   `<option value="todas">Ambas empresas juntas</option>` + EMPRESAS_OPERADORAS.map(e=>`<option value="${e.id}">Solo ${e.nombre}</option>`).join("");
 
@@ -2409,7 +2565,7 @@ function renderInformeSecretaria(){
   const anio = Number(document.getElementById("sec-anio").value);
   const mes = Number(document.getElementById("sec-mes").value);
   const semana = Number(document.getElementById("sec-semana").value);
-  const periodo = rangoSemanaEnMes(anio, mes, semana);
+  const periodo = rangoSemanaGrua(anio, mes, semana);
   document.getElementById("sec-rango").textContent = `${fmtFechaLarga(periodo.inicio)} — ${fmtFechaLarga(periodo.fin)}`;
   const ingresos = db.vehiculos.filter(v=>dentroDe(v.gruaFecha, periodo.inicio, periodo.fin));
   const salidas = db.vehiculos.filter(v=>dentroDe(v.salidaFecha, periodo.inicio, periodo.fin));
@@ -2425,7 +2581,7 @@ function mostrarDetalleSec(){
   const cont = document.getElementById("sec-detalle-lista");
   const lista = window.__ultimoDetalleSec || [];
   cont.innerHTML = lista.length
-    ? lista.map(v=>`${v.numeroInventario??"—"} · ${v.placa} · ${v.motivo} · ${fechaCorta(v.gruaFecha)}`).join("<br>")
+    ? lista.map(v=>`${v.numeroInventario??"—"} · ${esc(v.placa)} · ${v.motivo} · ${fechaCorta(v.gruaFecha)}`).join("<br>")
     : "Sin vehículos en este rango.";
 }
 document.getElementById("btn-ver-detalle-sec").addEventListener("click", ()=>{
@@ -2775,7 +2931,7 @@ document.getElementById("btn-pdf-terceros").addEventListener("click", ()=>{
 
 /* ---------- PAGOS Y GASTOS ---------- */
 const CATEGORIA_GASTO_LABELS = {grua:"Pago a operador de grúa", nomina:"Nómina", servicios:"Servicios públicos", mantenimiento:"Mantenimiento", arriendo:"Arriendo", otro:"Otro"};
-document.getElementById("g-gasto-fecha").value = new Date().toISOString().slice(0,10);
+document.getElementById("g-gasto-fecha").value = fechaLocalYMD();
 let fotoGastoTemp = null;
 document.getElementById("g-gasto-foto").addEventListener("change", async e=>{
   const f = e.target.files[0];
@@ -2785,7 +2941,7 @@ document.getElementById("g-gasto-foto").addEventListener("change", async e=>{
     document.getElementById("g-gasto-foto-preview").innerHTML = `<img src="${fotoGastoTemp}" class="foto-thumb" onclick="verFoto('${fotoGastoTemp}')">`;
   }catch(err){}
 });
-document.getElementById("form-gasto").addEventListener("submit", e=>{
+document.getElementById("form-gasto").addEventListener("submit", async e=>{
   e.preventDefault();
   const fecha = document.getElementById("g-gasto-fecha").value;
   const categoria = document.getElementById("g-gasto-categoria").value;
@@ -2799,11 +2955,11 @@ document.getElementById("form-gasto").addEventListener("submit", e=>{
     comprobante: fotoGastoTemp,
     registradoPor: sesion ? sesion.nombre : "—",
   };
-  db.gastos.push(nuevoGasto);
-  guardarGasto(nuevoGasto);
+  if(!(await guardarGasto(nuevoGasto))) return;
+  if(!db.gastos.some(g=>g.id===nuevoGasto.id)) db.gastos.push(nuevoGasto);
   toast("Gasto registrado");
   document.getElementById("form-gasto").reset();
-  document.getElementById("g-gasto-fecha").value = new Date().toISOString().slice(0,10);
+  document.getElementById("g-gasto-fecha").value = fechaLocalYMD();
   fotoGastoTemp = null;
   document.getElementById("g-gasto-foto-preview").innerHTML = "";
   renderAll();
@@ -2818,8 +2974,8 @@ function renderGastos(){
   tbody.innerHTML = lista.map(g=>`<tr>
     <td>${fechaCorta(g.fecha)}</td>
     <td>${CATEGORIA_GASTO_LABELS[g.categoria]||g.categoria}</td>
-    <td>${g.descripcion}${g.comprobante?` <span class="subtle" style="cursor:pointer; text-decoration:underline;" onclick="verFoto('${g.comprobante}')">(ver comprobante)</span>`:""}</td>
-    <td>${g.registradoPor}</td>
+    <td>${esc(g.descripcion)}${g.comprobante?` <span class="subtle" style="cursor:pointer; text-decoration:underline;" onclick="verFoto('${g.comprobante}')">(ver comprobante)</span>`:""}</td>
+    <td>${esc(g.registradoPor)}</td>
     <td><b>${fmt(g.valor)}</b></td>
     <td>${esAdminGeneral ? `<button class="btn secondary small" onclick="eliminarGasto('${g.id}')">Eliminar</button>` : ""}</td>
   </tr>`).join("");
@@ -2842,6 +2998,7 @@ function periodoMesActual(){
 }
 document.getElementById("bal-mes-prev").addEventListener("click", ()=>{ mesOffset--; renderBalances(); });
 document.getElementById("bal-mes-next").addEventListener("click", ()=>{ mesOffset++; renderBalances(); });
+function esLiquidacionOperador(g){ return !!g.liquidacion || (g.categoria==="grua" && /^Liquidación a .+ — \d+ vehículo/.test(g.descripcion||"")); }
 function renderBalances(){
   const esAdminGeneral = sesion && sesion.rol === "admin";
   document.getElementById("balances-no-admin").style.display = esAdminGeneral ? "none" : "block";
@@ -2858,7 +3015,11 @@ function renderBalances(){
   const salidasMes = db.vehiculos.filter(v=>dentro(v.salidaFecha));
   const ingresos = salidasMes.reduce((s,v)=> s + calcularCostos(v).parqueoNeto, 0);
 
-  const gastosMes = db.gastos.filter(g=>dentro(g.fecha));
+  // El ingreso de arriba es solo parqueo: el valor de grúa nunca se sumó. Por eso las liquidaciones
+  // a operadores no se restan aquí (se estarían descontando dos veces).
+  const todosGastosMes = db.gastos.filter(g=>dentro(g.fecha));
+  const gastosMes = todosGastosMes.filter(g=>!esLiquidacionOperador(g));
+  const liquidadoMes = todosGastosMes.filter(esLiquidacionOperador).reduce((s,g)=>s+g.valor,0);
   const fijosDelMes = gastosFijosAplicablesEnPeriodo(periodo);
   const egresosVariables = gastosMes.reduce((s,g)=>s+g.valor,0);
   const egresosFijos = fijosDelMes.reduce((s,g)=>s+g.valor,0);
@@ -2880,7 +3041,8 @@ function renderBalances(){
     <div class="flex-between" style="padding:8px 0; border-bottom:1px solid var(--linea);">
       <span>${CATEGORIA_GASTO_LABELS[c]||c}</span>
       <span class="mono">${fmt(porCategoria[c])}</span>
-    </div>`).join("") + (fijosDelMes.length ? `<p class="subtle" style="margin-top:10px;">Incluye ${fijosDelMes.length} gasto(s) fijo(s) por ${fmt(egresosFijos)}: ${fijosDelMes.map(g=>g.concepto).join(", ")}.</p>` : "") : `<div class="empty subtle">Sin egresos registrados este mes</div>`;
+    </div>`).join("") + (fijosDelMes.length ? `<p class="subtle" style="margin-top:10px;">Incluye ${fijosDelMes.length} gasto(s) fijo(s) por ${fmt(egresosFijos)}: ${fijosDelMes.map(g=>esc(g.concepto)).join(", ")}.</p>` : "") : `<div class="empty subtle">Sin egresos registrados este mes</div>`;
+  if(liquidadoMes) document.getElementById("bal-desglose").innerHTML += `<p class="subtle" style="margin-top:10px;">Aparte, este mes se liquidaron ${fmt(liquidadoMes)} a operadores de grúa. No se restan aquí porque el ingreso de este balance es solo parqueo.</p>`;
 
   window.__ultimoBalance = { periodo, ingresos, egresos, egresosVariables, egresosFijos, resultado, porCategoria, gastosMes, fijosDelMes };
 }
@@ -2903,7 +3065,7 @@ function renderGastosFijosTabla(){
   vacio.style.display = lista.length ? "none" : "block";
   cont.innerHTML = lista.map(g=>`
     <tr>
-      <td>${g.concepto}</td>
+      <td>${esc(g.concepto)}</td>
       <td>${CATEGORIA_GASTO_LABELS[g.categoria]||g.categoria}</td>
       <td class="mono">${fmt(g.valor)}</td>
       <td class="mono">${g.desde}</td>
@@ -2923,7 +3085,7 @@ document.getElementById("form-gasto-fijo").addEventListener("submit", async e=>{
   const gasto = { id: uid(), concepto, categoria, valor, desde: desdeMes+"-01", hasta: null };
   const ok = await guardarGastoFijo(gasto);
   if(!ok) return;
-  db.gastosFijos.push(gasto);
+  if(!db.gastosFijos.some(g=>g.id===gasto.id)) db.gastosFijos.push(gasto);
   document.getElementById("form-gasto-fijo").reset();
   toast(`Gasto fijo "${concepto}" agregado — aplicará cada mes desde ${desdeMes}`);
   renderAll();
@@ -2931,10 +3093,10 @@ document.getElementById("form-gasto-fijo").addEventListener("submit", async e=>{
 async function desactivarGastoFijo(id){
   const g = db.gastosFijos.find(x=>x.id===id); if(!g) return;
   if(!confirm(`¿Desactivar "${g.concepto}"? Dejará de sumarse a los balances desde el mes actual en adelante (los meses pasados no cambian).`)) return;
-  const periodo = periodoMesActual();
-  g.hasta = periodo.inicio.toISOString().slice(0,10);
-  const ok = await guardarGastoFijo(g);
-  if(!ok) return;
+  const hoy = new Date();
+  const nuevo = {...g, hasta: fechaLocalYMD(new Date(hoy.getFullYear(), hoy.getMonth(), 1))};
+  if(!(await guardarGastoFijo(nuevo))) return;
+  db.gastosFijos = db.gastosFijos.map(x=>x.id===id ? nuevo : x);
   toast(`"${g.concepto}" desactivado`);
   renderAll();
 }
@@ -3028,22 +3190,26 @@ function panelVisible(id){
   const p = document.getElementById("panel-"+id);
   return p && p.classList.contains("active");
 }
-function renderAll(){
+// ¿Hay algo a medio escribir en esta lista? (para no borrarlo cuando llega una actualización de otro usuario)
+function hayEdicion(contId){
+  return [...document.getElementById(contId).querySelectorAll("input,select")].some(el=> el.tagName==="SELECT" ? el.selectedIndex>0 : el.value!==el.defaultValue);
+}
+function renderAll(desdeNube){
   // Rendimiento con varios usuarios conectados a la vez: solo se vuelve a dibujar
   // el módulo que esta persona tiene abierto en pantalla, no los 8 al tiempo.
   if(panelVisible("dashboard")) renderDashboard();
   if(panelVisible("patio")) renderListaTransito();
   if(panelVisible("liquidaciones")) renderLiquidaciones();
   if(panelVisible("informes")) renderInformes();
-  if(panelVisible("operadores")) renderOperadoresTab();
-  if(panelVisible("tarifas")) renderTarifas();
+  if(panelVisible("operadores") && !(desdeNube===true && (hayEdicion("lista-pendientes") || hayEdicion("lista-usuarios-activos")))) renderOperadoresTab();
+  if(panelVisible("tarifas") && !(desdeNube===true && hayEdicion("tabla-tarifas"))) renderTarifas();
   if(panelVisible("pagos")) renderGastos();
   if(panelVisible("balances")) renderBalances();
   if(panelVisible("panorama")) renderPanorama();
 }
 
 /* ---------- PANORAMA DIARIO (solo administrador general) ---------- */
-let panoramaFecha = new Date().toISOString().slice(0,10); // YYYY-MM-DD
+let panoramaFecha = fechaLocalYMD(); // YYYY-MM-DD
 document.getElementById("pan-dia-fecha").value = panoramaFecha;
 function rangoDelDia(fechaYMD){
   const inicio = new Date(fechaYMD+"T00:00:00");
@@ -3070,14 +3236,14 @@ function renderPanorama(){
 
   document.getElementById("pan-lista-ingresos").innerHTML = ingresados.length ? ingresados.map(v=>`
     <div class="flex-between" style="padding:8px 0; border-bottom:1px solid var(--linea);">
-      <span class="mono">${v.placa} <span class="subtle">(${motivoLabel(v.motivo)} · ${nombreConductor(v)})</span></span>
+      <span class="mono">${esc(v.placa)} <span class="subtle">(${motivoLabel(v.motivo)} · ${esc(nombreConductor(v))})</span></span>
       <span class="subtle mono">${fechaCorta(v.gruaFecha)}</span>
     </div>`).join("") : `<div class="empty subtle">Sin ingresos este día</div>`;
 
   document.getElementById("pan-lista-salidas").innerHTML = salidos.length ? salidos.map(v=>{
     const c = calcularCostos(v);
     return `<div class="flex-between" style="padding:8px 0; border-bottom:1px solid var(--linea);">
-      <span class="mono">${v.placa} <span class="subtle">(${motivoLabel(v.motivo)})</span></span>
+      <span class="mono">${esc(v.placa)} <span class="subtle">(${motivoLabel(v.motivo)})</span></span>
       <span class="mono">${fmt(c.total)}</span>
     </div>`;
   }).join("") : `<div class="empty subtle">Sin salidas este día</div>`;
@@ -3086,13 +3252,13 @@ document.getElementById("pan-dia-fecha").addEventListener("change", renderPanora
 document.getElementById("pan-dia-prev").addEventListener("click", ()=>{
   const d = new Date(document.getElementById("pan-dia-fecha").value+"T12:00:00");
   d.setDate(d.getDate()-1);
-  document.getElementById("pan-dia-fecha").value = d.toISOString().slice(0,10);
+  document.getElementById("pan-dia-fecha").value = fechaLocalYMD(d);
   renderPanorama();
 });
 document.getElementById("pan-dia-next").addEventListener("click", ()=>{
   const d = new Date(document.getElementById("pan-dia-fecha").value+"T12:00:00");
   d.setDate(d.getDate()+1);
-  document.getElementById("pan-dia-fecha").value = d.toISOString().slice(0,10);
+  document.getElementById("pan-dia-fecha").value = fechaLocalYMD(d);
   renderPanorama();
 });
 document.getElementById("btn-pdf-panorama").addEventListener("click", ()=>{
@@ -3181,15 +3347,14 @@ async function corregirFechasImportacion(){
   const original = btn.textContent;
   try{
     let revisados = 0, corregidos = 0;
-    for(const v of db.vehiculos){
+    for(const v of [...db.vehiculos]){
       if(v.patioVigilante !== "Importado desde Excel") continue; // no tocar vehículos ya modificados manualmente
+      if(v.fechaCorregida) continue;
       const fechaCorrecta = MAPA_FECHAS_VERIFICADO[v.placa];
       if(!fechaCorrecta) continue;
       revisados++;
       if(v.gruaFecha !== fechaCorrecta || v.patioFecha !== fechaCorrecta){
-        v.gruaFecha = fechaCorrecta;
-        v.patioFecha = fechaCorrecta;
-        await guardarVehiculo(v);
+        if(!(await guardarVehiculo({...v, gruaFecha: fechaCorrecta, patioFecha: fechaCorrecta}))) throw new Error("no se guardó "+v.placa);
         corregidos++;
         btn.textContent = `Corrigiendo... ${corregidos}`;
       }
@@ -3215,7 +3380,13 @@ async function eliminarVehiculosDuplicados(){
   try{
     const porPlaca = {};
     db.vehiculos.forEach(v=>{ const clave = normalizarPlaca(v.placa); (porPlaca[clave] = porPlaca[clave] || []).push(v); });
-    const grupos = Object.values(porPlaca).filter(g=>g.length>1);
+    // Solo sobra una copia de la importación que nadie ha tocado. Un vehículo que salió y volvió a entrar
+    // tiene dos registros legítimos, y varios vehículos distintos pueden estar "SIN PLACA".
+    const intacto = v => v.patioVigilante === "Importado desde Excel" && v.estado === "patio" && !v.fechaCorregida;
+    const placaReal = p => /\d/.test(p) && /[A-Z]/.test(p);
+    const elegirGanador = grupo => grupo.find(v=>!intacto(v)) || grupo.find(v=>v.gruaFecha === MAPA_FECHAS_VERIFICADO[normalizarPlaca(v.placa)]) || grupo[0];
+    const sobrantes = grupo => { const g = elegirGanador(grupo); return grupo.filter(v => v.id!==g.id && intacto(v) && !(g.salidaFecha && new Date(v.patioFecha) > new Date(g.salidaFecha))); };
+    const grupos = Object.keys(porPlaca).filter(placaReal).map(p=>porPlaca[p]).filter(g=>g.length>1 && sobrantes(g).length);
     if(!grupos.length){
       toast(`No se encontraron placas duplicadas (ni siquiera con espacios/mayúsculas distintas). Total de vehículos ahora mismo: ${db.vehiculos.length}.`);
       return;
@@ -3223,18 +3394,8 @@ async function eliminarVehiculosDuplicados(){
 
     let eliminados = 0;
     for(const grupo of grupos){
-      // Prioridad para decidir cuál se queda:
-      // 1) el que ya tenga movimientos reales (no es una copia intacta de la importación)
-      // 2) el que tenga la fecha correcta según el Excel original
-      // 3) si sigue empatado, el primero
-      let ganador = grupo.find(v => v.patioVigilante !== "Importado desde Excel" || v.estado !== "patio");
-      if(!ganador){
-        const fechaCorrecta = MAPA_FECHAS_VERIFICADO[normalizarPlaca(grupo[0].placa)];
-        ganador = grupo.find(v => v.gruaFecha === fechaCorrecta) || grupo[0];
-      }
-      for(const v of grupo){
-        if(v.id === ganador.id) continue;
-        await borrarVehiculoDoc(v.id);
+      for(const v of sobrantes(grupo)){
+        if(!(await borrarVehiculoDoc(v.id))) throw new Error("no se pudo borrar "+v.placa);
         db.vehiculos = db.vehiculos.filter(x=>x.id !== v.id);
         eliminados++;
       }
@@ -3255,20 +3416,22 @@ async function limpiarRegistrosDanados(){
   btn.disabled = true;
   const original = btn.textContent;
   try{
-    const placasValidas = new Set(Object.keys(MAPA_FECHAS_VERIFICADO));
+    const placasValidas = new Set(Object.keys(MAPA_FECHAS_VERIFICADO).map(normalizarPlaca));
+    const pareceplaca = p => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,6}$/.test(p); // un vehículo importado después tiene placa normal: no está dañado
     // Solo se considera "dañado" un vehículo que: viene de una importación (nunca se tocó a mano)
-    // y su placa NO está entre las 812 placas reales verificadas del Excel.
+    // y su placa NO está entre las 812 placas reales verificadas del Excel ni tiene forma de placa.
     const danados = db.vehiculos.filter(v =>
       v.patioVigilante === "Importado desde Excel" &&
       v.estado === "patio" &&
-      !placasValidas.has(normalizarPlaca(v.placa))
+      !placasValidas.has(normalizarPlaca(v.placa)) &&
+      !pareceplaca(normalizarPlaca(v.placa))
     );
     if(!danados.length){ toast("No se encontraron registros dañados."); return; }
-    if(!confirm(`Se encontraron ${danados.length} registro(s) dañado(s) (no son parte de los 812 vehículos reales). ¿Eliminarlos?`)){ return; }
+    if(!confirm(`Se encontraron ${danados.length} registro(s) dañado(s) (no son parte de los 812 vehículos reales):\n\n${danados.slice(0,40).map(v=>v.placa).join(", ")}${danados.length>40?"…":""}\n\n¿Eliminarlos?`)){ return; }
 
     let eliminados = 0;
     for(const v of danados){
-      await borrarVehiculoDoc(v.id);
+      if(!(await borrarVehiculoDoc(v.id))) throw new Error("no se pudo borrar "+v.placa);
       db.vehiculos = db.vehiculos.filter(x=>x.id !== v.id);
       eliminados++;
       btn.textContent = `Eliminando... ${eliminados}/${danados.length}`;
@@ -3299,16 +3462,18 @@ document.getElementById("btn-reasignar-empresa").addEventListener("click", async
   const btn = document.getElementById("btn-reasignar-empresa");
   btn.disabled = true;
   const encontradas = [];
-  const noEncontradas = [];
+  const noEncontradas = [], noGuardadas = [];
   for(const placa of placas){
-    const v = db.vehiculos.find(x=>normalizarPlaca(x.placa)===placa);
+    const v = vehiculosDePlaca(placa)[0];
     if(!v){ noEncontradas.push(placa); continue; }
-    v.operadorId = empresaId;
-    await guardarVehiculo(v);
+    const nuevo = {...v, operadorId: empresaId};
+    if(!(await guardarVehiculo(nuevo))){ noGuardadas.push(placa); continue; }
+    db.vehiculos = db.vehiculos.map(x=>x.id===v.id ? nuevo : x);
     encontradas.push(placa);
   }
   let msg = `Reasignadas a ${empresa.nombre}: ${encontradas.join(", ") || "ninguna"}.`;
   if(noEncontradas.length) msg += ` No se encontraron: ${noEncontradas.join(", ")}.`;
+  if(noGuardadas.length) msg += ` ⚠ No se guardaron: ${noGuardadas.join(", ")}.`;
   document.getElementById("reasig-resultado").textContent = msg;
   toast(`${encontradas.length} vehículo(s) reasignado(s) a ${empresa.nombre}`);
   document.getElementById("reasig-placas").value = "";
