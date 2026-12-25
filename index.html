@@ -285,6 +285,15 @@
       <div class="kpi a-azul"><div class="num mono" id="inf-comparendo">0</div><div class="lbl">Por comparendo</div></div>
     </div>
 
+    <div class="card" style="margin-bottom:16px; border-color:var(--amarillo);">
+      <h3 style="margin:0 0 6px 0;">Enviar informes de la semana</h3>
+      <p class="subtle" style="margin-top:0;">Prepara el informe de Secretaría y el de operadores de grúa, y abre el menú para enviarlos por correo o WhatsApp.</p>
+      <div class="grid grid-2">
+        <button class="btn" id="btn-enviar-semana">Enviar esta semana</button>
+        <button class="btn secondary" id="btn-enviar-semana-pasada">Enviar la semana pasada</button>
+      </div>
+    </div>
+
     <div class="card" style="margin-bottom:16px;">
       <div class="flex-between">
         <h3 style="margin:0;">Informe 1 — Inventario general</h3>
@@ -2757,7 +2766,7 @@ async function descargarPDFsLista(lista, botonId){
   toast("Descarga de inventarios completa");
 }
 
-document.getElementById("btn-pdf-secretaria").addEventListener("click", ()=>{
+function pdfSecretaria(){
   const { periodo, ingresos, salidas } = renderInformeSecretaria();
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({unit:"pt", format:"a4"});
@@ -2825,12 +2834,13 @@ document.getElementById("btn-pdf-secretaria").addEventListener("click", ()=>{
     doc.setTextColor(0,0,0);
   }
 
-  doc.save(`informe_secretaria_${fmtFechaLarga(periodo.fin).replaceAll("/","-")}.pdf`);
-});
+  return { doc, nombre: `informe_secretaria_${fmtFechaLarga(periodo.fin).replaceAll("/","-")}.pdf` };
+}
+document.getElementById("btn-pdf-secretaria").addEventListener("click", ()=>{ const r = pdfSecretaria(); r.doc.save(r.nombre); });
 
-document.getElementById("btn-pdf-terceros").addEventListener("click", ()=>{
+function pdfTerceros(){
   const { periodo, ingresos, salidas, esSemana, empresaSel } = renderInformeTerceros();
-  if(!salidas.length && !ingresos.length){ toast("No hay movimientos que reportar en este periodo"); return; }
+  if(!salidas.length && !ingresos.length)return null;
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({unit:"pt", format:"a4"});
   const mx = 40, ancho = 595;
@@ -2926,8 +2936,40 @@ document.getElementById("btn-pdf-terceros").addEventListener("click", ()=>{
     ? `semana_${fmtFechaLarga(periodo.fin).replaceAll("/","-")}`
     : `${MESES_ES[periodo.inicio.getMonth()]}_${periodo.inicio.getFullYear()}`;
   const sufijoEmpresa = empresaSel==="todas" ? "" : "_" + (empresaDe(empresaSel)?.nombre||"").replaceAll(" ","-");
-  doc.save(`pago_operadores_${sufijoArchivo}${sufijoEmpresa}.pdf`);
+  return { doc, nombre: `pago_operadores_${sufijoArchivo}${sufijoEmpresa}.pdf` };
+}
+document.getElementById("btn-pdf-terceros").addEventListener("click", ()=>{
+  const r = pdfTerceros();
+  if(!r){ toast("No hay movimientos que reportar en este periodo"); return; }
+  r.doc.save(r.nombre);
 });
+
+/* ---------- INFORMES: enviar los dos de la semana por correo o WhatsApp ---------- */
+async function enviarInformesSemana(semanasAtras){
+  const viernes = new Date();
+  viernes.setDate(viernes.getDate() + (5 - viernes.getDay() + 7) % 7 - semanasAtras*7);
+  ["sec","ter"].forEach(p=>{
+    document.getElementById(p+"-anio").value = viernes.getFullYear();
+    document.getElementById(p+"-mes").value = viernes.getMonth();
+    poblarSemanas(p);
+    document.getElementById(p+"-semana").value = Math.ceil(viernes.getDate()/7);
+  });
+  document.getElementById("ter-periodo").value = "semana";
+  document.getElementById("ter-semana-wrap").style.display = "block";
+  document.getElementById("ter-empresa").value = "todas";
+  const informes = [pdfSecretaria(), pdfTerceros()].filter(Boolean);
+  const titulo = `Informes Gómez Nieto — semana que cierra el ${fmtFechaLarga(viernes)}`;
+  const archivos = informes.map(r=>new File([r.doc.output("blob")], r.nombre, {type:"application/pdf"}));
+  if(navigator.canShare && navigator.canShare({files:archivos})){
+    try{ await navigator.share({files:archivos, title:titulo, text:titulo}); return; }
+    catch(e){ if(e && e.name==="AbortError") return; console.warn(e); }
+  }
+  // Este equipo no deja compartir archivos: se descargan para adjuntarlos a mano
+  for(const r of informes){ r.doc.save(r.nombre); await new Promise(res=>setTimeout(res, 400)); }
+  toast("Este equipo no permite compartir directo: los informes quedaron en Descargas para que los adjuntes al correo.");
+}
+document.getElementById("btn-enviar-semana").addEventListener("click", ()=>enviarInformesSemana(0));
+document.getElementById("btn-enviar-semana-pasada").addEventListener("click", ()=>enviarInformesSemana(1));
 
 /* ---------- PAGOS Y GASTOS ---------- */
 const CATEGORIA_GASTO_LABELS = {grua:"Pago a operador de grúa", nomina:"Nómina", servicios:"Servicios públicos", mantenimiento:"Mantenimiento", arriendo:"Arriendo", otro:"Otro"};
