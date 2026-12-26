@@ -97,6 +97,12 @@
   .split-box{background:var(--asfalto); border:1px solid var(--linea); border-radius:8px; padding:14px 16px; margin-bottom:10px;}
   .split-box .lbl{font-size:11px; color:var(--texto-sub); text-transform:uppercase; letter-spacing:0.05em;}
   .split-box .val{font-family:'JetBrains Mono',monospace; font-size:20px; font-weight:700;}
+  .comp-delta{font-family:'JetBrains Mono',monospace; font-size:12.5px; margin-top:8px;}
+  .comp-delta.sube{color:var(--verde);} .comp-delta.baja{color:var(--rojo);} .comp-delta.igual{color:var(--texto-sub);}
+  .sem-fila{display:grid; grid-template-columns:112px 1fr 104px; align-items:center; gap:10px; padding:5px 0; font-family:'JetBrains Mono',monospace; font-size:12px;}
+  .sem-fila .sem-lbl{color:var(--texto-sub);} .sem-fila .sem-val{text-align:right;}
+  .sem-fila.actual .sem-lbl,.sem-fila.actual .sem-val{color:var(--texto); font-weight:700;}
+  .sem-barra{height:14px; border-radius:0 4px 4px 0; background:var(--amarillo);}
   .buscador-placa{display:flex; gap:10px; margin-bottom:20px;}
   .buscador-placa input{margin-bottom:0; text-transform:uppercase; font-size:18px; padding:14px;}
 </style>
@@ -146,6 +152,18 @@
       <div class="kpi a-morado"><div class="num mono" id="kpi-terceros">$0</div><div class="lbl">Pagos a terceros (20%) — este mes</div></div>
       <div class="kpi a-naranja"><div class="num mono" id="kpi-grua-neta">$0</div><div class="lbl">Neto final grúa acumulado (este mes)</div></div>
       <div class="kpi a-verde"><div class="num mono" id="kpi-parqueo-neto">$0</div><div class="lbl">Neto final parqueadero acumulado (este mes)</div></div>
+    </div>
+    <h3 style="margin:24px 0 10px 0; font-size:16px;">¿Cómo vamos?</h3>
+    <div class="grid grid-3" id="comp-periodos" style="margin-bottom:16px;"></div>
+    <div class="grid grid-2" style="margin-bottom:16px;">
+      <div class="card">
+        <h3>Recaudo por semana (sábado a viernes)</h3>
+        <div id="comp-semanas"></div>
+      </div>
+      <div class="card">
+        <h3>Plata pendiente</h3>
+        <div id="comp-pendiente"></div>
+      </div>
     </div>
     <div class="grid grid-2">
       <div class="card"><h3>Últimos movimientos</h3><div id="ultimos-movimientos"><div class="empty subtle">Sin movimientos aún</div></div></div>
@@ -2398,6 +2416,86 @@ function renderDashboard(){
   }).join("") : `<div class="empty subtle">Nada pendiente</div>`;
 }
 
+/* ---------- PANEL: ¿Cómo vamos? (comparación, tendencia y plata pendiente) ---------- */
+// "Recaudo" es lo mismo que en el resto del panel: el total de los vehículos que salieron en ese lapso.
+function resumenSalidas(inicio, fin){ // incluye inicio, no incluye fin
+  let total = 0, salidas = 0;
+  db.vehiculos.forEach(v=>{
+    if(v.estado!=="salido" || !v.salidaFecha) return;
+    const f = new Date(v.salidaFecha);
+    if(f>=inicio && f<fin){ total += calcularCostos(v).total; salidas++; }
+  });
+  return { total, salidas };
+}
+// Compara lo que va del periodo con el mismo tramo del anterior (mismo tiempo transcurrido),
+// para no comparar una semana a medias contra una completa.
+function periodosComparados(ahora){
+  const a = ahora.getFullYear(), m = ahora.getMonth(), d = ahora.getDate();
+  const sabado = d - (ahora.getDay()+1)%7; // semana de pago: sábado a viernes
+  const tramo = (titulo, contra, inicio, inicioAntes)=>({ titulo, contra, inicio, inicioAntes,
+    finAntes: new Date(Math.min(inicioAntes.getTime() + (ahora-inicio), inicio.getTime())) });
+  return [
+    tramo("Hoy", `el ${ahora.toLocaleDateString("es-CO",{weekday:"long"})} pasado a esta hora`, new Date(a,m,d), new Date(a,m,d-7)),
+    tramo("Esta semana", "la semana pasada a esta altura", new Date(a,m,sabado), new Date(a,m,sabado-7)),
+    tramo("Este mes", "el mes pasado a esta altura", new Date(a,m,1), new Date(a,m-1,1)),
+  ];
+}
+function textoComparacion(actual, antes, contra){
+  if(!antes) return { clase:"igual", texto: actual ? `Sin recaudo para comparar: ${contra} iba en $0` : `Igual que ${contra}: $0` };
+  const dif = actual - antes, pct = Math.round(Math.abs(dif)/antes*100);
+  if(!pct) return { clase:"igual", texto:`= Igual que ${contra} (${fmt(antes)})` };
+  return dif>0 ? { clase:"sube", texto:`▲ ${pct}% más que ${contra} (${fmt(antes)})` }
+               : { clase:"baja", texto:`▼ ${pct}% menos que ${contra} (${fmt(antes)})` };
+}
+const RANGOS_PATIO = [["Hasta 30 días",30],["31 a 90 días",90],["91 días a 1 año",365],["Más de 1 año",Infinity]];
+function renderComoVamos(){
+  const ahora = new Date();
+  const hasta = new Date(ahora.getTime()+1);
+  document.getElementById("comp-periodos").innerHTML = periodosComparados(ahora).map(p=>{
+    const act = resumenSalidas(p.inicio, hasta), ant = resumenSalidas(p.inicioAntes, p.finAntes);
+    const c = textoComparacion(act.total, ant.total, p.contra);
+    return `<div class="kpi">
+      <div class="lbl" style="margin:0 0 4px 0;">Recaudo · ${p.titulo}</div>
+      <div class="num">${fmt(act.total)}</div>
+      <div class="comp-delta ${c.clase}">${c.texto}</div>
+      <div class="subtle" style="margin-top:4px;">${act.salidas} salida(s) · antes ${ant.salidas}</div>
+    </div>`;
+  }).join("");
+
+  const sabado = ahora.getDate() - (ahora.getDay()+1)%7;
+  const semanas = [0,1,2,3,4,5,6,7].map(n=>{
+    const dia = x => new Date(ahora.getFullYear(), ahora.getMonth(), sabado - 7*n + x);
+    const corta = f => f.getDate()+" "+MESES_NOMBRE[f.getMonth()].slice(0,3).toLowerCase();
+    return { actual: n===0, etiqueta: n===0 ? "Esta semana" : `${corta(dia(0))}–${corta(dia(6))}`, total: resumenSalidas(dia(0), n===0 ? hasta : dia(7)).total };
+  });
+  const maximo = Math.max(...semanas.map(x=>x.total));
+  document.getElementById("comp-semanas").innerHTML = maximo ? semanas.map(x=>`
+    <div class="sem-fila ${x.actual?"actual":""}">
+      <span class="sem-lbl">${x.etiqueta}</span>
+      <div><div class="sem-barra" style="width:${x.total/maximo*100}%;"></div></div>
+      <span class="sem-val">${fmt(x.total)}</span>
+    </div>`).join("") + `<p class="subtle" style="margin:10px 0 0 0;">Esta semana todavía no ha cerrado.</p>`
+    : `<div class="empty subtle">Sin salidas en las últimas 8 semanas</div>`;
+
+  const rangos = RANGOS_PATIO.map(([nombre, max])=>({nombre, max, cantidad:0, deuda:0}));
+  db.vehiculos.filter(v=>v.estado==="patio").forEach(v=>{
+    const c = calcularCostos(v), r = rangos.find(x=>c.dias<=x.max);
+    if(r){ r.cantidad++; r.deuda += c.total; }
+  });
+  const deuda = rangos.reduce((s,r)=>s+r.deuda,0);
+  const empresas = EMPRESAS_OPERADORAS.map(e=>{
+    const lista = db.vehiculos.filter(v=>v.operadorId===e.id && v.estado==="salido" && !v.liquidado);
+    return { nombre:e.nombre, cantidad:lista.length, total:lista.reduce((s,v)=>s+calcularCostos(v).gruaNeta,0) };
+  });
+  const fila = (nombre, cantidad, valor)=>`<tr><td>${nombre}</td><td style="text-align:right;">${cantidad}</td><td style="text-align:right;">${fmt(valor)}</td></tr>`;
+  const cabeza = (a,b)=>`<thead><tr><th>${a}</th><th style="text-align:right;">Vehíc.</th><th style="text-align:right;">${b}</th></tr></thead>`;
+  document.getElementById("comp-pendiente").innerHTML = `
+    <table>${cabeza("En patio, según tiempo","Deben")}<tbody>${rangos.map(r=>fila(r.nombre, r.cantidad, r.deuda)).join("")}
+      ${fila("<b>Total</b>", rangos.reduce((s,r)=>s+r.cantidad,0), deuda)}</tbody></table>
+    <p class="subtle" style="margin:8px 0 18px 0;">Lo que pagarían si salieran hoy. No es plata asegurada: se cobra solo cuando el vehículo sale.</p>
+    <table>${cabeza("Por liquidar a grúas","Debes")}<tbody>${empresas.map(e=>fila(e.nombre, e.cantidad, e.total)).join("")}</tbody></table>`;
+}
+
 /* ---------- INFORMES: Informe 4 - histórico mensual por concepto ---------- */
 const MESES_NOMBRE = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 function calcularHistoricoMensual(){
@@ -3239,7 +3337,7 @@ function hayEdicion(contId){
 function renderAll(desdeNube){
   // Rendimiento con varios usuarios conectados a la vez: solo se vuelve a dibujar
   // el módulo que esta persona tiene abierto en pantalla, no los 8 al tiempo.
-  if(panelVisible("dashboard")) renderDashboard();
+  if(panelVisible("dashboard")){ renderDashboard(); renderComoVamos(); }
   if(panelVisible("patio")) renderListaTransito();
   if(panelVisible("liquidaciones")) renderLiquidaciones();
   if(panelVisible("informes")) renderInformes();
